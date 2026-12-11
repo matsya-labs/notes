@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Matsya Labs PWA template (template-v1, from Lists). A new app changes the [app] sections and, outside
+     this file: title and description below, manifest.webmanifest, the VERSION prefix in sw.js, APP in
+     publish.sh, PORT in tests/run.py, COLOR and GLYPH in tools/icons.py, and its own sync folder. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#f9fafb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Formatted notes. Offline and private.">
+<link rel="stylesheet" href="matsya.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Notes</title>
+<style>
+/* ===== [template] theme ===== */
+:root{
+  /* Colours come from matsya.css (Matsya Labs theme, brand repo); no literal colours here.
+     matsya.css also switches light/dark by OS setting or data-theme. */
+  --page:var(--ml-gray-50);--surface:var(--ml-surface);--ink:var(--ml-text);--ink2:var(--ml-text-muted);--line:var(--ml-gray-200);
+  --ring:var(--ml-gray-200);--track:var(--ml-gray-100);--accent:var(--ml-accent);--accent-ink:var(--ml-gray-0);--wash:var(--ml-highlight-bg);
+  --danger:var(--ml-danger);--warnbg:var(--ml-warn-soft);--warnink:var(--ml-warn);
+  --shadow:0 1px 2px var(--ml-shadow);--segsel:var(--ml-surface);
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])){
+    --page:var(--ml-bg);--line:var(--ml-gray-700);--ring:var(--ml-gray-700);--track:var(--ml-gray-800);
+    --accent-ink:var(--ml-violet-950);--segsel:var(--ml-gray-700);
+  }
+}
+:root[data-theme="dark"]{
+  --page:var(--ml-bg);--line:var(--ml-gray-700);--ring:var(--ml-gray-700);--track:var(--ml-gray-800);
+  --accent-ink:var(--ml-violet-950);--segsel:var(--ml-gray-700);
+}
+/* ===== [template] base and components ===== */
+*{box-sizing:border-box}
+:root{--maxw:720px}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--page);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom))}
+header.top{position:sticky;top:0;z-index:5;background:var(--page);padding:calc(8px + env(safe-area-inset-top)) 16px 8px;border-bottom:1px solid var(--line)}
+.top-inner{max-width:calc(var(--maxw) - 32px);margin:0 auto}
+.titlebar{display:flex;align-items:center;gap:8px;min-height:44px}
+.titlebar h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iconbtn{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--ink)}
+.iconbtn:hover{background:var(--wash)}
+.iconbtn svg{width:22px;height:22px}
+.badge{position:absolute;top:4px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.seg{display:inline-flex;background:var(--track);border-radius:11px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:7px 14px;font-weight:600;color:var(--ink2);min-height:36px}
+.seg button[aria-selected="true"]{background:var(--segsel);color:var(--ink);box-shadow:var(--shadow)}
+.card{background:var(--surface);border:1px solid var(--ring);border-radius:16px;padding:16px;margin:10px 0}
+.card h3{margin:0 0 10px;font-size:13px;font-weight:650;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.warn{display:flex;align-items:center;gap:10px;background:var(--warnbg);color:var(--warnink);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
+.warn button{margin-left:auto;border:0;background:transparent;color:inherit;font-weight:700;text-decoration:underline}
+.empty{text-align:center;color:var(--ink2);padding:28px 12px}
+.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 14px;font-weight:600;min-height:44px}
+.btn:hover{background:var(--wash)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.danger{color:var(--danger)}
+.btn.block{width:100%}
+.btn:disabled{opacity:.5;cursor:default}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.fab{position:fixed;right:max(18px,calc(50vw - var(--maxw) / 2 - 80px));bottom:calc(18px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-ink);box-shadow:0 6px 20px var(--ml-shadow);display:grid;place-items:center;z-index:6}
+.fab svg{width:28px;height:28px}
+/* dialogs */
+dialog{border:0;padding:0;background:var(--surface);color:var(--ink);border-radius:18px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-shadow:0 10px 40px var(--ml-shadow)}
+dialog::backdrop{background:var(--ml-backdrop)}
+@media (max-width:600px){
+  dialog.sheet{margin:auto 0 0;width:100vw;max-width:100vw;border-radius:20px 20px 0 0;max-height:94dvh}
+}
+.dlg{display:flex;flex-direction:column;max-height:inherit}
+.dlghead{display:flex;align-items:center;gap:8px;padding:12px 12px 4px 18px}
+.dlghead h2{flex:1;margin:0;font-size:18px}
+.dlgbody{padding:6px 18px 12px;overflow:auto}
+.dlgfoot{display:flex;gap:8px;padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex-wrap:wrap}
+.dlgfoot .spacer{flex:1}
+.field{margin:12px 0}
+.field>label,.flabel{display:block;font-size:13px;color:var(--ink2);font-weight:600;margin-bottom:6px}
+.inp{width:100%;min-height:46px;border:1px solid var(--line);background:var(--page);border-radius:12px;padding:10px 12px;outline:none}
+.inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--wash)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips input{position:absolute;opacity:0;pointer-events:none}
+.chips label{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:550;cursor:pointer;min-height:38px;background:var(--surface)}
+.chips input:checked+label{border-color:var(--accent);background:var(--wash);box-shadow:inset 0 0 0 1px var(--accent)}
+.chips input:focus-visible+label{outline:2px solid var(--accent);outline-offset:2px}
+.row2{display:flex;gap:8px;align-items:center}
+.row2 .inp{flex:1}
+.mini{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;min-height:38px}
+.mini[aria-pressed="true"]{border-color:var(--accent);background:var(--wash)}
+.hint{font-size:12px;color:var(--ink2);margin-top:6px}
+.err{color:var(--danger);font-size:13px;margin-top:6px;min-height:0}
+.section{margin:18px 0 8px;font-size:13px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px}
+.kv span:first-child{color:var(--ink2)}
+.result{background:var(--wash);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--surface);border-radius:12px;padding:10px 14px;display:flex;gap:14px;align-items:center;opacity:0;pointer-events:none;transition:.18s;z-index:50;max-width:calc(100vw - 24px);font-size:14px}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{border:0;background:transparent;color:inherit;font-weight:700;text-decoration:underline;padding:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (min-width:960px){:root{--maxw:900px}}
+/* ===== [app] styles ===== */
+.rows{list-style:none;margin:10px 0;padding:0;background:var(--surface);border:1px solid var(--ring);border-radius:16px}
+.rows>li{position:relative;display:flex;align-items:stretch;min-height:56px;background:var(--surface)}
+.rows>li+li{border-top:1px solid var(--line)}
+.rows>li:first-child{border-radius:16px 16px 0 0}
+.rows>li:last-child{border-radius:0 0 16px 16px}
+.rows>li:only-child{border-radius:16px}
+.rmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:transparent;text-align:left;padding:8px 14px;min-height:56px;border-radius:inherit}
+.rtext{flex:1;min-width:0}
+.rtext b{display:block;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rtext b.untitled{color:var(--ink2);font-style:italic;font-weight:450}
+.rtext small{display:block;color:var(--ink2);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.searchbar{position:sticky;top:var(--hdrh,61px);z-index:4;background:var(--page);margin:0 -16px;padding:10px 16px 6px}
+.notepad{display:block;width:100%;border:0;background:transparent;resize:none;padding:12px 0;font-size:16px;line-height:1.5;field-sizing:content;min-height:calc(100dvh - var(--hdrh,61px) - 110px)}
+/* The note fills the screen; its caret shows the focus, an outline around the whole page would only frame it. */
+.notepad:focus-visible{outline:none}
+/* rendered note (reading mode, and the preview beside the editor on wide screens) */
+.md{font-size:16px;line-height:1.55;overflow-wrap:anywhere;padding:12px 0}
+.md>:first-child{margin-top:0}
+.md h2,.md h3,.md h4{margin:16px 0 6px;line-height:1.25}
+.md h2{font-size:22px}
+.md h3{font-size:19px}
+.md h4{font-size:17px}
+.md p,.md ul,.md ol,.md blockquote,.md pre,.md .tbl{margin:8px 0}
+.md ul,.md ol{padding-left:22px}
+.md li.i1{margin-left:20px}
+.md li.i2{margin-left:40px}
+.md li.task{list-style:none;margin-left:-22px}
+.md li.task.i1{margin-left:-2px}
+.md li.task.i2{margin-left:18px}
+.md li.task label{display:flex;align-items:flex-start;gap:10px;min-height:40px;padding:8px 0;cursor:pointer}
+.md li.task input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent)}
+.md li.task.done span{color:var(--ink2)}
+.md blockquote{border-left:3px solid var(--line);padding-left:12px;margin-left:0;margin-right:0;color:var(--ink2)}
+.md code{background:var(--track);border-radius:6px;padding:1px 5px;font-size:.9em}
+.md pre{background:var(--track);border-radius:10px;padding:10px 12px;overflow-x:auto}
+.md pre code{background:none;padding:0}
+.md .tbl{overflow-x:auto}
+.md table{border-collapse:collapse}
+.md th,.md td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.md hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.md mark{background:var(--warnbg);color:inherit;border-radius:3px;padding:0 2px}
+.md a{color:var(--accent)}
+.md .hint{font-size:15px}
+.noteview.editing .md{display:none}
+/* formatting toolbar: fixed at the bottom, so with interactive-widget=resizes-content it sits on the keyboard.
+   --barh is its height; the scroll padding keeps the caret line above it. */
+:root{--barh:54px}
+html:has(body.editing){scroll-padding-bottom:calc(var(--barh) + 10px)}
+.fmtbar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--page);border-top:1px solid var(--line);padding:4px 8px calc(4px + env(safe-area-inset-bottom));display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.fmtbar::-webkit-scrollbar{display:none}
+.fmtbar .iconbtn{flex:none}
+.fmtbar .fl{font-size:19px;line-height:1;font-family:Georgia,"Times New Roman",serif}
+.fmtbar .fmark{background:var(--warnbg);border-radius:4px;padding:1px 4px;font-family:inherit;font-weight:600}
+@media (min-width:900px){
+  body.editing{--maxw:1240px}
+  .noteview.editing{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+  .noteview.editing .md{display:block;position:sticky;top:var(--hdrh,61px);max-height:calc(100dvh - var(--hdrh,61px) - var(--barh) - 16px);overflow-y:auto}
+  .fmtbar{justify-content:center}
+}
+</style>
+</head>
+<body>
+<!-- ===== [template] header (the h1 is the app's name; a detail screen shows Back and its own title) ===== -->
+<header class="top">
+  <div class="top-inner">
+    <div class="titlebar">
+      <button class="iconbtn" id="backBtn" aria-label="Back" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      </button>
+      <h1 id="appTitle">Notes</h1>
+      <!-- [app] header actions -->
+      <button class="iconbtn" id="editBtn" aria-label="Edit note" aria-pressed="false" hidden></button>
+      <button class="iconbtn" id="delNoteBtn" aria-label="Delete note" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+      </button>
+      <!-- [template] header buttons -->
+      <button class="iconbtn" id="syncBtn" aria-label="Sync">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span class="badge" id="syncBadge" hidden></span>
+      </button>
+      <button class="iconbtn" id="settingsBtn" aria-label="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="view" aria-live="polite"></main>
+
+<!-- ===== [app] dialogs ===== -->
+<div class="fmtbar" id="fmtBar" role="toolbar" aria-label="Formatting" hidden>
+  <button type="button" class="iconbtn" data-f="bold" aria-label="Bold"><b class="fl">B</b></button>
+  <button type="button" class="iconbtn" data-f="italic" aria-label="Italic"><i class="fl">I</i></button>
+  <button type="button" class="iconbtn" data-f="strike" aria-label="Strikethrough"><s class="fl">S</s></button>
+  <button type="button" class="iconbtn" data-f="mark" aria-label="Highlight"><span class="fl fmark">A</span></button>
+  <button type="button" class="iconbtn" data-f="heading" aria-label="Heading"><b class="fl">H</b></button>
+  <button type="button" class="iconbtn" data-f="ul" aria-label="Bulleted list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button>
+  <button type="button" class="iconbtn" data-f="ol" aria-label="Numbered list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h10M10 12h10M10 18h10M4 4.5h1.5V9M3.5 9h3M3.5 15.5a1.5 1.5 0 0 1 3 0c0 1.2-3 2-3 3.5h3"/></svg></button>
+  <button type="button" class="iconbtn" data-f="task" aria-label="Checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12.5l2.8 2.8L16.5 9"/></svg></button>
+  <button type="button" class="iconbtn" data-f="quote" aria-label="Quote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6v12M10 8h9M10 12h9M10 16h6"/></svg></button>
+  <button type="button" class="iconbtn" data-f="code" aria-label="Code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></button>
+  <button type="button" class="iconbtn" data-f="table" aria-label="Table"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M12 4.5v15"/></svg></button>
+  <button type="button" class="iconbtn" data-f="link" aria-label="Link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg></button>
+  <button type="button" class="iconbtn" data-f="divider" aria-label="Divider"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M8 6h8M8 18h8" stroke-width="1.5" opacity=".5"/></svg></button>
+</div>
+<button class="fab" id="newNoteBtn" aria-label="New note" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<dialog id="linkDlg" class="sheet" aria-labelledby="linkTitle">
+  <div class="dlg">
+    <div class="dlghead"><h2 id="linkTitle">Add link</h2><button type="button" class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlgbody">
+      <input type="url" class="inp" id="linkIn" inputmode="url" placeholder="https://" autocomplete="off" enterkeyhint="done" aria-label="Link address">
+      <div class="err" id="linkErr" role="alert"></div>
+    </div>
+    <div class="dlgfoot"><span class="spacer"></span><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="linkSave">Insert</button></div>
+  </div>
+</dialog>
+
+<!-- ===== [template] dialogs ===== -->
+<dialog id="settingsDlg" class="sheet" aria-labelledby="setTitle">
+  <div class="dlg">
+    <div class="dlghead"><h2 id="setTitle">Settings</h2><button type="button" class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlgbody" id="setBody"></div>
+  </div>
+</dialog>
+
+<dialog id="syncDlg" class="sheet" aria-labelledby="syncTitle">
+  <div class="dlg">
+    <div class="dlghead"><h2 id="syncTitle">Sync</h2><button type="button" class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlgbody" id="syncBody"></div>
+  </div>
+</dialog>
+
+<input type="file" id="fileIn" accept=".json,.txt,application/json,text/plain" multiple hidden>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastAct" hidden></button></div>
+
+<script>
+'use strict';
+/* ===== [app] config ===== */
+const APP_VERSION = '0.2.0';
+const APP = {
+  id: 'notes', name: 'Notes',            // file app tag, picker id, localStorage prefix
+  db: 'notes',                           // IndexedDB name; never change after the first publish
+  prefix: 'notes',                       // sync files <prefix>-<device>.json
+  folder: 'Private Apps/Notes',          // Mega folder named in the hints
+  folderPixel: 'Cloud/Mega/Private Apps/Notes',
+  schema: 1,
+  sync: false,                           // Sync button, sync banners and folder sync; off until item 03 encrypts the file
+  maps: {notes: 'Notes'}                 // record maps in S, merged by id; value = label in Settings
+};
+
+/* ===== [template] helpers ===== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const pad = n => String(n).padStart(2, '0');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const todayStr = (off = 0) => { const d = new Date(); d.setDate(d.getDate() + off); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+const slug = s => (String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'device');
+const ago = t => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 6e4); if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`; const h = Math.round(m / 60); if (h < 24) return `${h} h ago`; return `${Math.round(h / 24)} days ago`; };
+const MAPS = Object.keys(APP.maps);
+
+/* ===== [template] storage (IndexedDB, localStorage fallback) ===== */
+const store = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open(APP.db, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const tx = (mode, fn) => open().then(db => new Promise((res, rej) => {
+    const t = db.transaction('kv', mode); const req = fn(t.objectStore('kv'));
+    t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error);
+  }));
+  const key = k => `${APP.id}:${k}`;
+  return {
+    async get(k) { try { return await tx('readonly', s => s.get(k)); } catch (e) { const v = localStorage.getItem(key(k)); return v ? JSON.parse(v) : undefined; } },
+    async set(k, v) { try { await tx('readwrite', s => s.put(v, k)); } catch (e) { try { localStorage.setItem(key(k), JSON.stringify(v)); } catch (_) {} } }
+  };
+})();
+
+/* ===== [template] state ===== */
+function guessDevice() { const ua = navigator.userAgent; if (/Pixel/i.test(ua)) return 'pixel'; if (/Android/i.test(ua)) return 'phone'; if (/Linux/i.test(ua)) return 'ubuntu'; return 'laptop'; }
+function freshState() {
+  const s = {schema: APP.schema, device: guessDevice(), dirty: {}, lastPush: 0, lastPull: 0, ui: {theme: 'system'}};
+  for (const m of MAPS) s[m] = {};
+  return s;
+}
+let S = freshState();
+let saveTimer;
+// Set at boot when the stored state has another schema: nothing is saved over it until a version that
+// knows that schema (or migrates it) runs. A new schema needs a migration in boot before it ships.
+let lockedSchema = null;
+function save() { if (lockedSchema !== null) return; clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set('state', S), 120); }
+function markDirty(key) { if (!S.dirty[key]) S.dirty[key] = Date.now(); }
+function changed() { save(); render(); autoSave(); }
+const live = map => Object.values(S[map]).filter(r => !r.deleted);
+// Every local write goes through put or remove: they stamp `updated` (always above the old value, so a
+// slow clock can't make an edit lose to itself), mark the record dirty and trigger render and auto-save.
+function stamp(old) { return Math.max(Date.now(), ((old && old.updated) || 0) + 1); }
+function put(map, rec) {
+  const old = rec.id ? S[map][rec.id] : null;
+  const t = stamp(old);
+  const r = {...rec, id: rec.id || uid(), created: rec.created || (old && old.created) || t, updated: t};
+  S[map][r.id] = r; markDirty(`${map}:${r.id}`); changed();
+  return r;
+}
+// Writes a tombstone and returns the record as it was, for undo: put(map, prev) revives it.
+function remove(map, id) {
+  const prev = S[map][id]; if (!prev) return null;
+  S[map][id] = {...prev, deleted: true, updated: stamp(prev)}; markDirty(`${map}:${id}`); changed();
+  return prev;
+}
+
+/* ===== [app] model (pure helpers on S, no DOM) ===== */
+// Every [app] write goes through edit, put or remove: fields this build doesn't know (tags, pins, revs from a
+// newer build) survive.
+function edit(map, id, fields) { return put(map, {...S[map][id], ...fields}); }
+// One line as plain text for the list: Markdown marks stripped (headings, quotes, list markers, checkboxes,
+// links, emphasis, code ticks).
+function plainLine(s) {
+  return String(s)
+    .replace(/^\s*(?:(?:#{1,3}(?=\s|$)|>)\s*)+/, '')   // a heading needs the space: #tag stays; #### is text, as in md
+    .replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\](?:\s+|$))?/, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|~~|==|[*`]/g, '')
+    .trim();
+}
+const FENCE = /^\s*```/, DIVIDER = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+// The lines that show as text: blank lines, code fences and dividers left out.
+const textLines = body => String(body || '').split('\n').filter(l => !FENCE.test(l) && !DIVIDER.test(l)).map(plainLine).filter(Boolean);
+const titleOf = n => textLines(n.body)[0] || '';
+const previewOf = n => textLines(n.body)[1] || '';
+const liveNotes = () => live('notes').sort((a, b) => (b.updated - a.updated) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+// Every word of the query must occur in the body (the title is its first line), case-insensitive.
+function matches(n, query) {
+  const body = String(n.body || '').toLowerCase();
+  return query.toLowerCase().split(/\s+/).filter(Boolean).every(w => body.includes(w));
+}
+
+/* ===== [app] markdown (pure, no DOM): our own renderer for exactly the subset in CLAUDE.md ===== */
+// Everything is escaped before any tag is added, so no text of a note can become markup.
+const HEADING = /^\s{0,3}(#{1,3})\s+(.*)$/;              // # needs the space, as in plainLine; # renders h2
+const QUOTE = /^\s*>\s?(.*)$/;
+const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const TASK = /^\[([ xX])\](?:\s+|$)(.*)$/;
+const TASK_LINE = /^(\s*(?:[-*+]|\d+[.)])\s+\[)[ xX](\])(?=\s|$)/;
+const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+const LINK_OK = /^(?:https?:|mailto:)/i;
+const HOLD = /\u0001(\d+)\u0001/g;                        // placeholder for finished HTML (code spans, links)
+const INDENT2 = 4, INDENT1 = 2;                          // leading spaces for the second and first list level
+const emph = t => t
+  .replace(/\*\*\*(\S(?:.*?\S)?)\*\*\*/g, '<strong><em>$1</em></strong>')
+  .replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '<strong>$1</strong>')
+  .replace(/~~(\S(?:.*?\S)?)~~/g, '<s>$1</s>')
+  .replace(/==(\S(?:.*?\S)?)==/g, '<mark>$1</mark>')
+  .replace(/\*(\S(?:.*?\S)?)\*/g, '<em>$1</em>');
+// One line of text: escaped, then code spans and links set aside, then emphasis. A link keeps its anchor only
+// for http, https and mailto; any other scheme leaves just the link text.
+function inline(s) {
+  const keep = [], hold = h => `\u0001${keep.push(h) - 1}\u0001`;
+  let t = esc(String(s).replace(/\u0001/g, ''));
+  t = t.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${c}</code>`));
+  // An address holding a code span is no link: only plain escaped text goes into the attribute.
+  t = t.replace(LINK, (_, text, url) => hold(LINK_OK.test(url) && !url.includes('\u0001') ? `<a href="${url}" target="_blank" rel="noopener">${emph(text)}</a>` : emph(text)));
+  t = emph(t);
+  while (t.includes('\u0001')) t = t.replace(HOLD, (_, k) => keep[k]);   // a link may hold a code span
+  return t;
+}
+const cells = row => { let t = row.trim(); if (t.startsWith('|')) t = t.slice(1); if (t.endsWith('|')) t = t.slice(0, -1); return t.split('|').map(c => c.trim()); };
+const isTableAt = (L, i) => L[i].includes('|') && i + 1 < L.length && L[i + 1].includes('|') && TABLE_SEP.test(L[i + 1]);
+const listKind = m => /\d/.test(m[2]) ? 'ol' : 'ul';
+function listItem(m, at) {
+  const ind = m[1].replace(/\t/g, '    ').length, lvl = ind >= INDENT2 ? 'i2' : ind >= INDENT1 ? 'i1' : '';
+  const t = TASK.exec(m[3]);
+  if (!t) return `<li${lvl ? ` class="${lvl}"` : ''}>${inline(m[3])}</li>`;
+  const on = t[1] !== ' ';
+  return `<li class="task${on ? ' done' : ''}${lvl ? ' ' + lvl : ''}"><label><input type="checkbox" data-line="${at}"${on ? ' checked' : ''}><span>${inline(t[2])}</span></label></li>`;
+}
+// Blocks in this order: fence, blank, divider, heading, table, quote, list, paragraph. Every newline inside a
+// paragraph or quote is a line break, as notes are typed line by line.
+function md(body) {
+  const L = String(body ?? '').split('\n').map(l => l.replace(/\r$/, '')), out = [], para = [];   // imported files may have \r\n
+  const flush = () => { if (para.length) out.push(`<p>${para.splice(0).map(inline).join('<br>')}</p>`); };
+  let i = 0, m;
+  while (i < L.length) {
+    const l = L[i];
+    if (FENCE.test(l)) {
+      flush(); const code = [];
+      for (i++; i < L.length && !FENCE.test(L[i]); i++) code.push(L[i]);
+      i++; out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); continue;
+    }
+    if (!l.trim()) { flush(); i++; continue; }
+    if (DIVIDER.test(l)) { flush(); out.push('<hr>'); i++; continue; }
+    if ((m = HEADING.exec(l))) { flush(); const h = m[1].length + 1; out.push(`<h${h}>${inline(m[2])}</h${h}>`); i++; continue; }
+    if (isTableAt(L, i)) {
+      flush(); const head = cells(l), n = head.length, rows = [];
+      const row = (r, tag) => `<tr>${head.map((_, k) => `<${tag}>${inline(r[k] ?? '')}</${tag}>`).join('')}</tr>`;
+      for (i += 2; i < L.length && L[i].trim() && L[i].includes('|'); i++) rows.push(cells(L[i]).slice(0, n));
+      out.push(`<div class="tbl"><table><thead>${row(head, 'th')}</thead><tbody>${rows.map(r => row(r, 'td')).join('')}</tbody></table></div>`);
+      continue;
+    }
+    if (QUOTE.test(l)) {
+      flush(); const q = [];
+      for (; i < L.length && QUOTE.test(L[i]); i++) q.push(QUOTE.exec(L[i])[1]);
+      out.push(`<blockquote>${q.map(inline).join('<br>')}</blockquote>`); continue;
+    }
+    if ((m = ITEM.exec(l))) {
+      flush(); const kind = listKind(m), items = [];
+      for (let x; i < L.length && (x = ITEM.exec(L[i])) && listKind(x) === kind; i++) items.push(listItem(x, i));
+      const start = parseInt(m[2], 10);
+      out.push(`${kind === 'ol' ? `<ol${start !== 1 ? ` start="${start}"` : ''}>` : '<ul>'}${items.join('')}</${kind}>`);
+      continue;
+    }
+    para.push(l); i++;
+  }
+  flush();
+  return out.join('');
+}
+// Ticks the box on line `line` of the body ([ ] ↔ [x]); null when that line is no longer a task.
+function toggleTask(body, line) {
+  const L = String(body ?? '').split('\n'), m = TASK_LINE.exec(L[line] ?? '');
+  if (!m) return null;
+  const at = m[1].length;
+  L[line] = L[line].slice(0, at) + (L[line][at] === ' ' ? 'x' : ' ') + L[line].slice(at + 1);
+  return L.join('\n');
+}
+
+/* ===== [app] format (pure, no DOM): what each toolbar button writes ===== */
+// fmt(text, start, end, action, url) → {text, start, end}: the new text and the selection to set.
+const MARKS = {bold: '**', italic: '*', strike: '~~', mark: '==', code: '`'};
+const LINE_MARK = /^(\s*(?:#{1,6}\s+|>\s?|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\](?:\s+|$))?)?)(.*)$/;   // block marker, line text
+const STRIP_MARK = /^(\s*)(?:>\s?|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\](?:\s+|$))?)?(.*)$/;          // indent, text without list or quote marker
+const HAS = {
+  ul: l => /^\s*[-*+]\s+/.test(l) && !/^\s*[-*+]\s+\[[ xX]\](?:\s|$)/.test(l),
+  ol: l => /^\s*\d+[.)]\s+/.test(l) && !/^\s*\d+[.)]\s+\[[ xX]\](?:\s|$)/.test(l),
+  task: l => /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\](?:\s|$)/.test(l),
+  quote: l => /^\s*>/.test(l)
+};
+const PREFIX = {ul: () => '- ', ol: k => `${k}. `, task: () => '- [ ] ', quote: () => '> '};
+const TABLE_MD = '| Column 1 | Column 2 |\n| --- | --- |\n|  |  |', TABLE_SEL = [2, 10];   // "Column 1" selected
+const lineStart = (t, i) => t.lastIndexOf('\n', i - 1) + 1;
+const lineEnd = (t, i) => { const k = t.indexOf('\n', i); return k < 0 ? t.length : k; };
+// The whole lines a selection touches; a selection ending right after a newline doesn't take the next line.
+function lineSpan(t, start, end) {
+  const ls = lineStart(t, start), le = lineEnd(t, end > start && t[end - 1] === '\n' ? end - 1 : end);
+  return {ls, le, lines: t.slice(ls, le).split('\n')};
+}
+const splice = (t, a, b, ins) => t.slice(0, a) + ins + t.slice(b);
+const run = (t, i, step) => { let n = 0; while (t[i + n * step - (step < 0 ? 1 : 0)] === '*') n++; return n; };
+// Wrapped means one pair encloses all of the text: `**a** and **b**` is not. For italic the stars at each end
+// must be an odd run (an even run is bold) and the inner text, bold pairs removed, holds no star.
+function wrapped(s, mk) {
+  const n = mk.length;
+  if (s.length < 2 * n || !s.startsWith(mk) || !s.endsWith(mk)) return false;
+  if (mk === '*' && (run(s, 0, 1) % 2 === 0 || run(s, s.length, -1) % 2 === 0)) return false;
+  const inner = s.slice(n, -n);
+  return !(mk === '*' ? inner.replace(/\*\*/g, '') : inner).includes(mk);
+}
+// The text's own marks of that kind go before it is wrapped: B on `**a** and **b**` gives `**a and b**`.
+const stripMk = (s, mk) => mk === '*' ? s.replace(/\*+/g, r => r.length % 2 ? r.slice(1) : r) : s.split(mk).join('');
+const wrapText = (s, mk) => wrapped(s, mk) ? s.slice(mk.length, -mk.length) : mk + stripMk(s, mk) + mk;
+function fmtInline(t, start, end, mk) {
+  // Marks next to a space or newline don't render, so the selection loses its outer whitespace first.
+  if (start !== end) {
+    while (end > start && /\s/.test(t[end - 1])) end--;
+    while (start < end && /\s/.test(t[start])) start++;
+  }
+  const {ls, le, lines} = lineSpan(t, start, end);
+  if (start !== end && lines.length === 1) {
+    const sel = t.slice(start, end), n = mk.length;
+    // marks just outside the selection: unwrap. For italic the stars around must be an odd run (not bold).
+    const outside = t.slice(start - n, start) === mk && t.slice(end, end + n) === mk && (mk !== '*' || (run(t, start, -1) % 2 === 1 && run(t, end, 1) % 2 === 1));
+    if (outside) return {text: t.slice(0, start - n) + sel + t.slice(end + n), start: start - n, end: end - n};
+    const off = wrapped(sel, mk), w = wrapText(sel, mk);
+    return {text: splice(t, start, end, w), start: start + (off ? 0 : n), end: start + w.length - (off ? 0 : n)};
+  }
+  if (start === end) {
+    const line = t.slice(ls, le);
+    if (!line.trim() || t[start - 1] === ' ') return {text: splice(t, start, end, mk + mk), start: start + mk.length, end: start + mk.length};
+  }
+  // The line's text after its block marker; over several lines all of them are wrapped, or all unwrapped.
+  const parts = lines.map(l => { const m = LINE_MARK.exec(l), body = m[2].trimEnd(); return {l, m, body}; });
+  const off = parts.filter(x => x.body).every(x => wrapped(x.body, mk));
+  const out = parts.map(({l, m, body}) => !body ? l : m[1] + (off ? body.slice(mk.length, -mk.length) : wrapped(body, mk) ? body : mk + stripMk(body, mk) + mk) + m[2].slice(body.length)).join('\n');
+  if (start === end) { const e = ls + out.length; return {text: splice(t, ls, le, out), start: e, end: e}; }
+  return {text: splice(t, ls, le, out), start: ls, end: ls + out.length};
+}
+function fmtFence(t, start, end) {
+  const {ls, le, lines} = lineSpan(t, start, end);
+  if (lines.length === 1 && !lines[0].trim()) return {text: splice(t, ls, le, '```\n\n```'), start: ls + 4, end: ls + 4};
+  const out = '```\n' + lines.join('\n') + '\n```';
+  return {text: splice(t, ls, le, out), start: ls, end: ls + out.length};
+}
+function fmtHeading(t, start, end) {
+  const {ls, le, lines} = lineSpan(t, start, end);
+  const lvl = ((/^\s*(#{1,3})\s/.exec(lines[0]) || [])[1] || '').length, next = (lvl + 1) % 4;
+  const one = lines.length === 1;
+  const out = lines.map(l => (!one && !l.trim()) ? l : (next ? '#'.repeat(next) + ' ' : '') + l.replace(/^\s*#{1,6}(?:\s+|$)/, '')).join('\n');
+  return one ? {text: splice(t, ls, le, out), start: ls + out.length, end: ls + out.length} : {text: splice(t, ls, le, out), start: ls, end: ls + out.length};
+}
+function fmtBlock(t, start, end, kind) {
+  const {ls, le, lines} = lineSpan(t, start, end);
+  const one = lines.length === 1, used = lines.filter(l => one || l.trim());
+  const off = used.every(HAS[kind]);
+  let k = 0;
+  const out = lines.map(l => {
+    if (!one && !l.trim()) return l;
+    const m = STRIP_MARK.exec(l);
+    return off ? m[1] + m[2] : m[1] + PREFIX[kind](++k) + m[2];
+  }).join('\n');
+  return one ? {text: splice(t, ls, le, out), start: ls + out.length, end: ls + out.length} : {text: splice(t, ls, le, out), start: ls, end: ls + out.length};
+}
+// Table and divider go on their own lines after the current line; a line with text gets a blank line between.
+function fmtInsertBlock(t, end, block, sel) {
+  const ls = lineStart(t, end), le = lineEnd(t, end), hasText = !!t.slice(ls, le).trim();
+  const at = hasText ? le : ls, pre = hasText ? '\n\n' : '';
+  const text = hasText ? splice(t, le, le, pre + block) : splice(t, ls, le, block);
+  const [a, b] = sel || [block.length, block.length];
+  return {text, start: at + pre.length + a, end: at + pre.length + b};
+}
+function fmt(t, start, end, action, url) {
+  if (action === 'code') {
+    const {lines} = lineSpan(t, start, end);
+    if (lines.length > 1 || !lines[0].trim()) return fmtFence(t, start, end);
+  }
+  if (MARKS[action]) return fmtInline(t, start, end, MARKS[action]);
+  if (action === 'heading') return fmtHeading(t, start, end);
+  if (HAS[action]) return fmtBlock(t, start, end, action);
+  if (action === 'table') return fmtInsertBlock(t, end, TABLE_MD, TABLE_SEL);
+  if (action === 'divider') return fmtInsertBlock(t, end, '---\n');
+  if (action === 'link') {
+    // The selection becomes the link text; with none (or over several lines) the address is the text, at the caret.
+    const sel = t.slice(start, end), multi = sel.includes('\n'), a = multi ? end : start, w = `[${sel && !multi ? sel : url}](${url})`;
+    return {text: splice(t, a, end, w), start: a + w.length, end: a + w.length};
+  }
+  throw new Error(`Unknown format ${action}`);
+}
+
+/* ===== [app] home (renderHome is the render entry point for both screens) ===== */
+const view = $('#view');
+let cur = (history.state && history.state.scr) || null;   // open note id, null = Home; no record yet = new note
+let q = '';                                                // search query on Home
+let built = null;                                          // screen whose input is in the DOM: 'home' or a note id
+let editing = false;                                       // note screen mode; not in history, so Back leaves the note
+let mdFor = null;                                          // mode and body the rendered note was built from
+let mdBody = null;                                         // the body alone: a tick only writes when it still matches
+// After a reload with a sheet open the sheet is gone but its history entry is not. The first render (boot,
+// with the stored state loaded) drops it, so the first Back counts.
+let dropSheetEntry = !!(history.state && history.state.dlg);
+const EMPTY_NOTE = 'Empty note. Tap the pencil to write.';
+const SVG_PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+const SVG_DONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+// A note without a record (new, nothing typed yet) is always in edit mode.
+const isEditing = () => editing || !S.notes[cur];
+function renderHome() {
+  if (dropSheetEntry) { dropSheetEntry = false; history.back(); }
+  if (cur && S.notes[cur] && S.notes[cur].deleted) {        // deleted here or by a merge: back to Home
+    cur = null;
+    const st = history.state; if (st && st.scr && !st.dlg) history.back();
+  }
+  const n = cur ? S.notes[cur] : null, ed = !!cur && isEditing();
+  $('#backBtn').hidden = !cur; $('#editBtn').hidden = !cur; $('#delNoteBtn').hidden = !cur;
+  $('#settingsBtn').hidden = !!cur; $('#newNoteBtn').hidden = !!cur;
+  $('#appTitle').textContent = !cur ? APP.name : !n ? 'New note' : titleOf(n) || 'Untitled';
+  document.body.classList.toggle('editing', ed); $('#fmtBar').hidden = !ed;
+  const eb = $('#editBtn');
+  if (eb.getAttribute('aria-pressed') !== String(ed) || !eb.innerHTML) {
+    eb.innerHTML = ed ? SVG_DONE : SVG_PEN; eb.setAttribute('aria-label', ed ? 'Done' : 'Edit note'); eb.setAttribute('aria-pressed', ed);
+  }
+  if (!cur) {
+    // The search box is built once per visit, so its text, focus and the open keyboard survive every render.
+    if (built !== 'home' || !$('#searchIn')) {
+      view.innerHTML = '<div class="searchbar"><input type="search" class="inp" id="searchIn" placeholder="Search notes" aria-label="Search notes" enterkeyhint="search" autocomplete="off"></div><div id="noteList"></div>';
+      $('#searchIn').value = q; built = 'home';
+    }
+    $('#noteList').innerHTML = listHtml();
+    return;
+  }
+  // The text area is built once per note, so typing keeps focus and the keyboard while everything else renders.
+  if (built !== cur || !$('#noteIn')) {
+    view.innerHTML = '<div id="noteWarn"></div><div class="noteview" id="noteView"><textarea class="notepad" id="noteIn" aria-label="Note" placeholder="Start typing. The first line is the title." autocapitalize="sentences" spellcheck="true"></textarea><article class="md" id="noteMd" aria-label="Note"></article></div>';
+    $('#noteIn').value = n ? n.body : ''; built = cur; mdFor = null;
+  }
+  $('#noteWarn').innerHTML = syncWarning();
+  $('#noteView').classList.toggle('editing', ed);
+  $('#noteIn').hidden = !ed;
+  // Only a merge or an undo makes the stored text differ from the box; typing writes the box first.
+  if (n && $('#noteIn').value !== n.body) $('#noteIn').value = n.body;
+  const body = n ? n.body : '', key = `${ed}\n${body}`;
+  if (mdFor !== key) { $('#noteMd').innerHTML = body.trim() ? md(body) : ed ? '' : `<p class="hint">${EMPTY_NOTE}</p>`; mdFor = key; mdBody = body; }
+}
+function listHtml() {
+  const all = liveNotes();
+  if (!all.length) return `${syncWarning()}<div class="empty"><b>No notes yet</b>Tap + to write one.</div>`;
+  const shown = all.filter(n => matches(n, q));
+  if (!shown.length) return `${syncWarning()}<div class="empty"><b>No matches</b>No note contains “${esc(q.trim())}”.</div>`;
+  return `${syncWarning()}<ul class="rows" id="homeRows" aria-label="Notes">${shown.map(n => {
+    const t = titleOf(n), p = previewOf(n);
+    return `<li class="nrow" data-id="${esc(n.id)}"><button type="button" class="rmain" data-do="open"><span class="rtext">${t ? `<b>${esc(t)}</b>` : '<b class="untitled">Untitled</b>'}${p ? `<small>${esc(p)}</small>` : ''}</span></button></li>`;
+  }).join('')}</ul>`;
+}
+
+/* ===== [template] render ===== */
+function render() {
+  const n = Object.keys(S.dirty).length;
+  $('#syncBtn').hidden = !APP.sync;
+  const badge = $('#syncBadge'); badge.hidden = !n; badge.textContent = n > 99 ? '99+' : n;
+  $('#syncBtn').setAttribute('aria-label', n ? `Sync, ${n} changes not synced` : 'Sync');
+  renderHome();
+}
+function syncWarning() {
+  if (lockedSchema !== null) return `<div class="warn" role="alert"><span>Your saved data comes from another version of ${esc(APP.name)} (schema ${esc(lockedSchema)}). Nothing is saved until the app is updated.</span></div>`;
+  if (!APP.sync) return '';
+  if (needReconnect) return `<div class="warn" role="note"><span>Folder sync is paused. Android and Chrome ask again after a restart.</span><button type="button" data-act="reconnect">Reconnect</button></div>`;
+  if (folderOK) return '';
+  const times = Object.values(S.dirty);
+  if (!times.length) return '';
+  const days = Math.floor((Date.now() - Math.min(...times)) / 864e5);
+  if (days < 3) return '';
+  return `<div class="warn" role="note"><span>${times.length} change${times.length > 1 ? 's' : ''} not synced for ${days} days.</span><button type="button" data-act="sync">Sync now</button></div>`;
+}
+view.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'sync') openSync();
+  else if (a === 'reconnect') folderSync(false).then(m => toast(plain(m))).catch(e => { if (e.name !== 'AbortError') toast(e.message || String(e)); });
+});
+
+/* ===== [template] dialogs + back button ===== */
+// The dialog's history entry keeps the state below it (e.g. the open screen), so a reload restores the screen.
+function openDlg(d) { if (d.open) return; d.showModal(); history.pushState({...history.state, dlg: d.id}, ''); }
+function closeDlg(d) { if (d.open) d.close(); }
+$$('dialog').forEach(d => {
+  d.addEventListener('close', () => { if (history.state && history.state.dlg === d.id) history.back(); });
+  d.addEventListener('click', e => { if (e.target === d) closeDlg(d); if (e.target.closest('[data-close]')) closeDlg(d); });
+});
+addEventListener('popstate', () => { $$('dialog[open]').forEach(d => d.close()); });
+
+/* ===== [template] toast ===== */
+let toastT;
+// Sync and import messages are HTML (escaped names, <b>); the toast shows their plain text.
+const plain = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
+function toast(msg, actLabel, act) {
+  const t = $('#toast'), b = $('#toastAct');
+  $('#toastMsg').textContent = msg;
+  b.hidden = !actLabel; b.textContent = actLabel || '';
+  b.onclick = () => { t.classList.remove('show'); act && act(); };
+  t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), actLabel ? 6000 : 3000);
+}
+
+/* ===== [template] sync & merge ===== */
+const FILE_RE = new RegExp(`^${APP.prefix}-.+\\.(json|txt)$`, 'i');
+const fileName = (ext = 'json') => `${APP.prefix}-${slug(S.device)}.${ext}`;
+function exportData() {
+  const d = {app: APP.id, schema: APP.schema, version: APP_VERSION, device: S.device, exported: Date.now()};
+  for (const m of MAPS) d[m] = Object.values(S[m]);
+  return d;
+}
+// Per map and id the record with the higher `updated` wins; tombstones merge like any record and are
+// never purged. Equal `updated` with different content: the higher JSON string wins, so every device
+// ends with the same record whatever order it reads the files in.
+function mergeData(d) {
+  if (!d || d.app !== APP.id || !MAPS.every(m => Array.isArray(d[m]))) throw new Error(`Not a ${APP.name} file`);
+  let added = 0, updated = 0;
+  for (const m of MAPS) {
+    for (const r of d[m]) {
+      if (!r || typeof r.id !== 'string' || !r.id) continue;
+      const l = S[m][r.id];
+      if (!l) { S[m][r.id] = r; if (!r.deleted) added++; continue; }
+      const ru = r.updated || 0, lu = l.updated || 0;
+      if (ru > lu) { S[m][r.id] = r; updated++; }
+      else if (ru === lu) { const rs = JSON.stringify(r), ls = JSON.stringify(l); if (rs > ls) { S[m][r.id] = r; updated++; } }
+    }
+  }
+  return {added, updated};
+}
+const canFolder = 'showDirectoryPicker' in window;
+let dirHandle = null, folderOK = false, needReconnect = false, autoT;
+async function readFolder(h) {
+  let files = 0, added = 0, updated = 0;
+  for await (const [name, fh] of h.entries()) {
+    if (fh.kind !== 'file' || !FILE_RE.test(name)) continue;
+    try { const r = mergeData(JSON.parse(await (await fh.getFile()).text())); files++; added += r.added; updated += r.updated; }
+    catch (err) { console.warn('Skipped', name, err); }
+  }
+  S.lastPull = Date.now();
+  return {files, added, updated};
+}
+async function writeOwn(h) {
+  if (lockedSchema !== null) throw new Error('Saving is off until the app is updated.');
+  const own = await h.getFileHandle(fileName(), {create: true});
+  const w = await own.createWritable(); await w.write(JSON.stringify(exportData())); await w.close();
+  S.dirty = {}; S.lastPush = Date.now();
+}
+async function folderSync(pick) {
+  let h = dirHandle || await store.get('dir');
+  if (!h || pick) { h = await window.showDirectoryPicker({id: APP.id, mode: 'readwrite'}); await store.set('dir', h); }
+  if ((await h.queryPermission({mode: 'readwrite'})) !== 'granted' && (await h.requestPermission({mode: 'readwrite'})) !== 'granted') throw new Error('Folder access was not allowed.');
+  dirHandle = h; folderOK = true; needReconnect = false;
+  const r = await readFolder(h);
+  await writeOwn(h);
+  save(); render();
+  return `Read ${r.files} file${r.files === 1 ? '' : 's'} from “${esc(h.name)}”: ${r.added} new, ${r.updated} updated. Saved ${esc(fileName())}. Auto-save is on.`;
+}
+// Auto-save: after every change, write this device's file to the connected folder.
+function autoSave() {
+  if (!folderOK || !dirHandle) return;
+  clearTimeout(autoT);
+  autoT = setTimeout(async () => {
+    try { await writeOwn(dirHandle); save(); render(); }
+    catch (e) { console.warn('Auto-save failed', e); folderOK = false; needReconnect = true; render(); }
+  }, 700);
+}
+// Auto-read: pick up changes from other devices when the app opens or comes back to the foreground.
+async function autoPull() {
+  if (!folderOK || !dirHandle) return;
+  try {
+    const r = await readFolder(dirHandle);
+    if (r.added || r.updated) { save(); render(); autoSave(); toast(`From your other devices: ${r.added} new, ${r.updated} updated`); }
+    else save();
+  } catch (e) { console.warn('Auto-read failed', e); folderOK = false; needReconnect = true; render(); }
+}
+async function initFolder() {
+  if (!APP.sync || !canFolder || lockedSchema !== null) return;
+  dirHandle = await store.get('dir');
+  if (!dirHandle) return;
+  let st = 'prompt';
+  try { st = await dirHandle.queryPermission({mode: 'readwrite'}); } catch (e) {}
+  if (st === 'granted') { folderOK = true; await autoPull(); if (Object.keys(S.dirty).length) autoSave(); }
+  else { needReconnect = true; render(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoPull(); });
+async function pushFile() {
+  if (lockedSchema !== null) throw new Error('Saving is off until the app is updated.');
+  const json = JSON.stringify(exportData());
+  let file = new File([json], fileName('json'), {type: 'application/json'});
+  if (navigator.canShare && !navigator.canShare({files: [file]})) file = new File([json], fileName('txt'), {type: 'text/plain'});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file], title: file.name}); }
+    catch (e) { if (e.name === 'AbortError') return null; throw e; }
+  } else download(file);
+  S.dirty = {}; S.lastPush = Date.now(); changed();
+  return `Sent ${esc(file.name)}. In Mega, save it into your ${esc(APP.folder)} folder.`;
+}
+function download(file) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+async function pullFiles(files) {
+  let n = 0, added = 0, updated = 0, bad = 0;
+  for (const f of files) { try { const r = mergeData(JSON.parse(await f.text())); n++; added += r.added; updated += r.updated; } catch (e) { bad++; } }
+  S.lastPull = Date.now(); changed();
+  return `Read ${n} file${n === 1 ? '' : 's'}: ${added} new, ${updated} updated.${bad ? ` ${bad} file${bad > 1 ? 's were' : ' was'} not a ${esc(APP.name)} file.` : ''}`;
+}
+let pullTarget = null;
+$('#fileIn').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const msg = await pullFiles(files);
+  if (pullTarget) { pullTarget.innerHTML = msg; pullTarget.hidden = false; } else toast(plain(msg));
+});
+async function openSync(msg) {
+  const body = $('#syncBody'); const n = Object.keys(S.dirty).length;
+  const h = canFolder ? await store.get('dir') : null;
+  const status = `<div class="kv"><span>This device</span><span>${esc(S.device)} → ${esc(fileName())}</span></div>
+    <div class="kv"><span>Not synced yet</span><span>${n} change${n === 1 ? '' : 's'}</span></div>
+    <div class="kv"><span>Last sync</span><span>${ago(S.lastPush)}</span></div>`;
+  if (canFolder) {
+    body.innerHTML = `${status}
+      <div class="kv"><span>Sync folder</span><span>${h ? '📁 ' + esc(h.name) + (folderOK ? ' · auto-save on' : ' · paused') : 'not connected'}</span></div>
+      <div class="result" id="syncRes" hidden></div>
+      <div class="tools" style="flex-direction:column">
+        <button class="btn primary block" id="sFolder">${h ? 'Sync now' : 'Connect Mega folder and sync'}</button>
+        ${h ? '<button class="btn block" id="sRepick">Choose a different folder</button>' : ''}
+      </div>
+      <p class="hint">Pick the folder <code>${esc(APP.folder)}</code> that the Mega app keeps in sync (on the Pixel: <code>${esc(APP.folderPixel)}</code>). After that, every change is saved to <code>${esc(fileName())}</code> automatically, and files from your other devices are read whenever the app opens. <b>Sync now</b> does both straight away.</p>`;
+  } else {
+    body.innerHTML = `${status}
+      <div class="result" id="syncRes" hidden></div>
+      <div class="tools" style="flex-direction:column">
+        <button class="btn primary block" id="sPush">Push to Mega</button>
+        <button class="btn block" id="sPull">Pull from Mega</button>
+      </div>
+      <p class="hint"><b>Push</b> shares this device's file. Choose Mega and save it into your <code>${esc(APP.folder)}</code> folder, replacing the old copy.<br><b>Pull</b> opens your other device's file (e.g. ${esc(APP.prefix)}-laptop.json) and merges it here. Nothing is ever lost: records are matched by ID.</p>`;
+  }
+  const res = $('#syncRes', body);
+  if (msg) { res.innerHTML = msg; res.hidden = false; }
+  const run = async fn => { try { const m = await fn(); if (m) { res.innerHTML = m; res.hidden = false; } } catch (e) { if (e.name !== 'AbortError') { res.innerHTML = '⚠️ ' + esc(e.message || e); res.hidden = false; } } };
+  if (canFolder) {
+    $('#sFolder', body).onclick = () => run(async () => { openSync(await folderSync(false)); });
+    const rp = $('#sRepick', body); if (rp) rp.onclick = () => run(async () => { openSync(await folderSync(true)); });
+  } else {
+    $('#sPush', body).onclick = () => run(pushFile);
+    $('#sPull', body).onclick = () => { pullTarget = res; $('#fileIn').click(); };
+  }
+  openDlg($('#syncDlg'));
+}
+$('#syncBtn').addEventListener('click', () => openSync());
+$('#syncDlg').addEventListener('close', () => { pullTarget = null; });
+
+/* ===== [template] settings ===== */
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+async function openSettings() {
+  const body = $('#setBody');
+  const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
+  body.innerHTML = `
+    <div class="section">This device</div>
+    <div class="field"><label for="sDev">Device name${APP.sync ? ' (used for the sync file name)' : ''}</label>
+      <input class="inp" id="sDev" value="${esc(S.device)}" autocomplete="off"><div class="hint"${APP.sync ? '' : ' hidden'}>File: <span id="sDevFile">${esc(fileName())}</span>. Give each device its own name.</div></div>
+    <div class="field"><span class="flabel">Theme</span><div class="seg" id="sTheme" role="tablist">${['system', 'light', 'dark'].map(t => `<button role="tab" data-t="${t}" aria-selected="${S.ui.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
+    ${installEvt ? '<button class="btn block" id="sInstall">Install as app</button>' : ''}
+    <div class="section">Backup</div>
+    <div class="tools"><button class="btn" id="sExport">Download backup</button><button class="btn" id="sImport">Import file</button></div>
+    <div class="result" id="sRes" hidden></div>
+    ${MAPS.map(m => `<div class="kv"><span>${esc(APP.maps[m])} on this device</span><span>${live(m).length}</span></div>`).join('')}
+    <div class="kv"><span>Protected storage</span><span>${persisted ? 'yes' : APP.sync ? 'not granted (sync regularly)' : 'not granted (download a backup regularly)'}</span></div>
+    <div class="kv"><span>Version</span><span>${APP_VERSION}</span></div>`;
+  $('#sDev', body).addEventListener('input', e => { S.device = e.target.value.trim() || guessDevice(); $('#sDevFile', body).textContent = fileName(); save(); });
+  $('#sTheme', body).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.ui.theme = b.dataset.t; applyTheme(); save(); $$('#sTheme button', body).forEach(x => x.setAttribute('aria-selected', x === b)); });
+  const inst = $('#sInstall', body); if (inst) inst.onclick = async () => { installEvt.prompt(); installEvt = null; inst.remove(); };
+  $('#sExport', body).addEventListener('click', () => { const d = new Date(); download(new File([JSON.stringify(exportData(), null, 1)], `${APP.prefix}-backup-${slug(S.device)}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`, {type: 'application/json'})); });
+  $('#sImport', body).addEventListener('click', () => { pullTarget = $('#sRes', body); $('#fileIn').click(); });
+  openDlg($('#settingsDlg'));
+}
+$('#settingsBtn').addEventListener('click', openSettings);
+$('#settingsDlg').addEventListener('close', () => { pullTarget = null; render(); });
+
+// System: the two media-specific theme-color metas keep their own colours, so the status bar follows the
+// phone's light and dark switch. Light or Dark: both metas get the page colour of the chosen theme.
+const THEME_METAS = $$('meta[name="theme-color"]').map(m => [m, m.getAttribute('content')]);
+function applyTheme() {
+  const t = S.ui.theme;
+  if (t === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+  const page = getComputedStyle(document.documentElement).getPropertyValue('--page').trim();
+  THEME_METAS.forEach(([m, orig]) => m.setAttribute('content', t === 'system' || !page ? orig : page));
+}
+let persistAsked = false;
+function askPersist() { if (persistAsked || !navigator.storage || !navigator.storage.persist) return; persistAsked = true; navigator.storage.persist().catch(() => {}); }
+addEventListener('pointerdown', askPersist, {once: true});
+
+/* ===== [app] navigation ===== */
+// Home and the note screen live in history: {scr: noteId}. A sheet pushes {scr, dlg} on top, so Back closes
+// the sheet, then the note, then leaves the app.
+// A note opens in reading mode; a new one (FAB) in edit mode.
+function openNote(id, edit = false) { history.pushState({scr: id}, ''); cur = id; editing = edit; render(); scrollTo(0, 0); }
+addEventListener('popstate', () => {
+  const prev = cur;
+  cur = (history.state && history.state.scr) || null;
+  if (prev !== cur) { editing = false; if (prev) leaveNote(prev); }
+  render();
+});
+// A note left blank is not kept; Undo brings it back.
+function leaveNote(id) {
+  const n = S.notes[id];
+  if (!n || n.deleted || String(n.body || '').trim()) return;
+  const prev = remove('notes', id);
+  toast('Empty note deleted', 'Undo', () => put('notes', prev));
+}
+$('#backBtn').addEventListener('click', () => history.back());
+$('#newNoteBtn').addEventListener('click', () => { openNote(uid(), true); $('#noteIn').focus(); });
+// ✏️ edits with the caret at the end; Done shows the formatted note and closes the keyboard.
+$('#editBtn').addEventListener('click', () => {
+  const ta = $('#noteIn');
+  if (!isEditing()) { editing = true; render(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return; }
+  editing = false; ta.blur();
+  if (!S.notes[cur]) history.back(); else render();   // nothing written: Done leaves the new note
+});
+$('#delNoteBtn').addEventListener('click', () => {
+  if (!S.notes[cur]) { history.back(); return; }     // never written: nothing to delete
+  const prev = remove('notes', cur);                 // render sends the screen Home once the note is gone
+  toast('Note deleted', 'Undo', () => put('notes', prev));
+});
+function saveBody(body) {
+  if (S.notes[cur]) edit('notes', cur, {body});
+  else if (body.trim()) put('notes', {id: cur, body});   // a new note gets its record with the first text
+}
+view.addEventListener('input', e => {
+  if (e.target.id === 'searchIn') { q = e.target.value; render(); return; }
+  if (e.target.id === 'noteIn') saveBody(e.target.value);
+});
+// Toolbar: a tap never takes the focus, so the text area keeps its selection and the keyboard stays open.
+['pointerdown', 'mousedown'].forEach(t => $('#fmtBar').addEventListener(t, e => { if (e.target.closest('[data-f]')) e.preventDefault(); }));
+$('#fmtBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  if (b.dataset.f === 'link') openLink(); else applyFmt(b.dataset.f);
+});
+function applyFmt(action, url, sel) {
+  const ta = $('#noteIn'), [a, b] = sel || [ta.selectionStart, ta.selectionEnd];
+  const r = fmt(ta.value, a, b, action, url);
+  ta.value = r.text; ta.focus(); ta.setSelectionRange(r.start, r.end);
+  saveBody(r.text);
+}
+// Link sheet: remembers the selection; an address without a scheme gets https://.
+let linkSel = null;
+const SCHEME = /^[a-z][a-z0-9+.-]*:(?:\/\/|[^\d])/i;          // localhost:3000 has no scheme
+const EMAIL = /^[^\s@/:]+@[^\s@/]+$/;
+function openLink() {
+  const ta = $('#noteIn'); linkSel = [ta.selectionStart, ta.selectionEnd];
+  $('#linkIn').value = ''; $('#linkErr').textContent = '';
+  openDlg($('#linkDlg')); $('#linkIn').focus();
+}
+function insertLink() {
+  const d = $('#linkDlg'); if (!d.open) return;               // a second tap after closing writes nothing
+  let url = $('#linkIn').value.trim();
+  if (!url) { $('#linkErr').textContent = 'Type the link address.'; return; }
+  if (EMAIL.test(url)) url = 'mailto:' + url;
+  else if (!SCHEME.test(url)) url = 'https://' + url;
+  if (!LINK_OK.test(url)) { $('#linkErr').textContent = 'Links need http, https or mailto.'; return; }
+  url = url.replace(/\s/g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');   // Markdown ends a link at a space or )
+  closeDlg(d);
+  applyFmt('link', url, linkSel);
+}
+$('#linkSave').addEventListener('click', insertLink);
+$('#linkIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); insertLink(); } });
+// Ticks in the rendered note edit the task's source line; a line that is no longer a task snaps back.
+view.addEventListener('change', e => {
+  const box = e.target.closest('#noteMd input[data-line]'); if (!box) return;
+  // The box belongs to the body it was rendered from; if a merge changed it since, the box snaps back.
+  const body = S.notes[cur].body === mdBody ? toggleTask(mdBody, +box.dataset.line) : null;
+  if (body === null) { mdFor = null; render(); return; }
+  edit('notes', cur, {body});
+});
+view.addEventListener('click', e => {
+  const b = e.target.closest('[data-do="open"]'); if (!b) return;
+  openNote(b.closest('li').dataset.id);
+});
+new ResizeObserver(() => document.documentElement.style.setProperty('--hdrh', $('header.top').offsetHeight + 'px')).observe($('header.top'));
+
+/* ===== [template] boot ===== */
+(async function boot() {
+  try {
+    const saved = await store.get('state');
+    if (saved && saved.schema === APP.schema) {
+      const f = freshState();
+      S = {...f, ...saved, ui: {...f.ui, ...(saved.ui || {})}, dirty: saved.dirty || {}};
+      for (const m of MAPS) S[m] = saved[m] || {};
+    } else if (saved) lockedSchema = saved.schema ?? '?';
+  } catch (e) { console.error(e); }
+  applyTheme();
+  render();
+  initFolder().catch(e => console.warn('Folder', e));
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
+})();
+// Test hook. Same name in every app built from the template, so the tests copy unchanged.
+window.__app = {get state() { return S; }, mergeData, exportData, put, remove, toast, render};
+</script>
+</body>
+</html>
