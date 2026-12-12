@@ -108,12 +108,8 @@ dialog::backdrop{background:var(--ml-backdrop)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (min-width:960px){:root{--maxw:900px}}
 /* ===== [app] styles ===== */
-.rows{list-style:none;margin:10px 0;padding:0;background:var(--surface);border:1px solid var(--ring);border-radius:16px}
-.rows>li{position:relative;display:flex;align-items:stretch;min-height:56px;background:var(--surface)}
-.rows>li+li{border-top:1px solid var(--line)}
-.rows>li:first-child{border-radius:16px 16px 0 0}
-.rows>li:last-child{border-radius:0 0 16px 16px}
-.rows>li:only-child{border-radius:16px}
+.rows{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rows>li{position:relative;display:flex;align-items:stretch;min-height:56px;background:var(--surface);border:1px solid var(--ring);border-radius:14px}
 .rmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:transparent;text-align:left;padding:8px 14px;min-height:56px;border-radius:inherit}
 .rtext{flex:1;min-width:0}
 .rtext b{display:block;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -365,7 +361,7 @@ dialog.lock::backdrop{background:var(--page)}
 <script>
 'use strict';
 /* ===== [app] config ===== */
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.6.1';
 const APP = {
   id: 'notes', name: 'Notes',            // file app tag, picker id, localStorage prefix
   db: 'notes',                           // IndexedDB name; never change after the first publish
