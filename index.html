@@ -179,6 +179,7 @@ html:has(body.editing){scroll-padding-bottom:calc(var(--barh) + 10px)}
 #tagCur:empty{display:none}
 .sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .sugg:empty{display:none}
+.taghint{margin:6px 0 0}
 .sugg .mini{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* note menu and trash */
 .stack{display:flex;flex-direction:column;gap:8px;margin:6px 0 8px}
@@ -274,6 +275,7 @@ dialog.drawer{margin:0 auto 0 0;width:min(304px,calc(100vw - 56px));height:100dv
     <div class="dlgbody">
       <div id="tagCur"></div>
       <input class="inp" id="tagIn" placeholder="Add a tag, e.g. travel/india" autocomplete="off" autocapitalize="none" enterkeyhint="done" aria-label="Add a tag">
+      <p class="hint taghint">Enter or a comma adds a tag; Done adds what you typed.</p>
       <div class="sugg" id="tagSugg" aria-label="Existing tags"></div>
     </div>
     <div class="dlgfoot"><span class="spacer"></span><button type="button" class="btn primary" data-close>Done</button></div>
@@ -305,7 +307,7 @@ dialog.drawer{margin:0 auto 0 0;width:min(304px,calc(100vw - 56px));height:100dv
 <script>
 'use strict';
 /* ===== [app] config ===== */
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.4.1';
 const APP = {
   id: 'notes', name: 'Notes',            // file app tag, picker id, localStorage prefix
   db: 'notes',                           // IndexedDB name; never change after the first publish
@@ -1148,7 +1150,8 @@ view.addEventListener('contextmenu', e => {
   const li = e.target.closest('li.nrow'); if (!li) return;
   e.preventDefault(); lpGuard = true; openMenu(li.dataset.id);
 });
-// Tag sheet: adds on Enter or comma, removes with ×, suggests tags of other notes; every change is written at once.
+// Tag sheet: adds on Enter or comma, and what is still typed when it closes (Done, ×, Back); removes with ×,
+// suggests tags of other notes; every change is written at once.
 const SUGG_MAX = 12;
 let tagId = null, tagSel = null;
 function openTags(id) {
@@ -1173,6 +1176,9 @@ function setTags(tags) {
 }
 function addTags(text) {
   if (!$('#tagDlg').open) return;                          // a second Enter after closing writes nothing
+  addTagsTo(text);
+}
+function addTagsTo(text) {
   const mine = tagsOf(S.notes[tagId]), low = new Set(mine.map(t => t.toLowerCase()));
   const add = text.split(',').map(normTag).filter(Boolean).map(canonTag)
     .filter(t => !low.has(t.toLowerCase()) && low.add(t.toLowerCase()));   // `x, X` in one go adds one tag
@@ -1195,6 +1201,8 @@ $('#tagCur').addEventListener('click', e => {
   setTags(tagsOf(S.notes[tagId]).filter(t => t !== b.dataset.rm));
 });
 $('#tagDlg').addEventListener('close', () => {
+  const left = $('#tagIn').value; $('#tagIn').value = '';
+  if (left.trim() && S.notes[tagId]) addTagsTo(left);      // typed but not yet added: Done means keep it
   if (!tagSel || cur !== tagId || !isEditing()) return;
   const ta = $('#noteIn'); ta.focus(); ta.setSelectionRange(...tagSel);
 });
