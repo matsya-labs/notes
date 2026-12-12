@@ -233,6 +233,14 @@ dialog.drawer{margin:0 auto 0 0;width:min(304px,calc(100vw - 56px));height:100dv
 .drawer .seg{display:flex;margin:0 4px}
 .drawer .seg button{flex:1}
 .drawer .hint{padding:4px 12px}
+/* [app] lock screen: covers everything, also an open sheet (top layer, opened last) */
+dialog.lock{margin:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;background:var(--page);box-shadow:none}
+dialog.lock::backdrop{background:var(--page)}
+.lockin{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:100%;padding:24px;text-align:center}
+.lockin h2{margin:0 0 8px;font-size:20px}
+.lockin img{border-radius:18px}
+.lockin .btn{min-width:200px}
+.lockin .btn svg{width:20px;height:20px}
 </style>
 </head>
 <body>
@@ -326,6 +334,15 @@ dialog.drawer{margin:0 auto 0 0;width:min(304px,calc(100vw - 56px));height:100dv
 <dialog id="drawerDlg" class="drawer" aria-label="Views">
   <div class="dlg"><div class="dlgbody" id="drawerBody"></div></div>
 </dialog>
+<dialog id="lockDlg" class="lock" aria-labelledby="lockTitle">
+  <div class="lockin">
+    <img src="icon.svg" alt="" width="72" height="72">
+    <h2 id="lockTitle">Notes is locked</h2>
+    <button type="button" class="btn primary" id="lockBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>Unlock</button>
+    <div class="err" id="lockErr" role="alert"></div>
+    <button type="button" class="btn" id="lockReset" hidden>Set up the lock again</button>
+  </div>
+</dialog>
 
 <!-- ===== [template] dialogs ===== -->
 <dialog id="settingsDlg" class="sheet" aria-labelledby="setTitle">
@@ -348,7 +365,7 @@ dialog.drawer{margin:0 auto 0 0;width:min(304px,calc(100vw - 56px));height:100dv
 <script>
 'use strict';
 /* ===== [app] config ===== */
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.6.0';
 const APP = {
   id: 'notes', name: 'Notes',            // file app tag, picker id, localStorage prefix
   db: 'notes',                           // IndexedDB name; never change after the first publish
@@ -900,11 +917,11 @@ view.addEventListener('click', e => {
 // The dialog's history entry keeps the state below it (e.g. the open screen), so a reload restores the screen.
 function openDlg(d) { if (d.open) return; d.showModal(); history.pushState({...history.state, dlg: d.id}, ''); }
 function closeDlg(d) { if (d.open) d.close(); }
-$$('dialog').forEach(d => {
+$$('dialog:not(#lockDlg)').forEach(d => {   // the lock screen has its own handlers
   d.addEventListener('close', () => { if (history.state && history.state.dlg === d.id) history.back(); });
   d.addEventListener('click', e => { if (e.target === d) closeDlg(d); if (e.target.closest('[data-close]')) closeDlg(d); });
 });
-addEventListener('popstate', () => { $$('dialog[open]').forEach(d => d.close()); });
+addEventListener('popstate', () => { $$('dialog[open]:not(#lockDlg)').forEach(d => d.close()); });
 
 /* ===== [template] toast ===== */
 let toastT;
@@ -1071,11 +1088,13 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = 
 async function openSettings() {
   const body = $('#setBody');
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
+  const lockRow = lockOn() || await lockAvail();
   body.innerHTML = `
     <div class="section">This device</div>
     <div class="field"><label for="sDev">Device name${APP.sync ? ' (used for the sync file name)' : ''}</label>
       <input class="inp" id="sDev" value="${esc(S.device)}" autocomplete="off"><div class="hint"${APP.sync ? '' : ' hidden'}>File: <span id="sDevFile">${esc(fileName())}</span>. Give each device its own name.</div></div>
     <div class="field"><span class="flabel">Theme</span><div class="seg" id="sTheme" role="tablist">${['system', 'light', 'dark'].map(t => `<button role="tab" data-t="${t}" aria-selected="${S.ui.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
+    ${lockRow ? lockSettings() : ''}
     ${installEvt ? '<button class="btn block" id="sInstall">Install as app</button>' : ''}
     <div class="section">Backup</div>
     <div class="tools"><button class="btn" id="sExport">Download backup</button><button class="btn" id="sImport">Import file</button></div>
@@ -1085,6 +1104,7 @@ async function openSettings() {
     <div class="kv"><span>Version</span><span>${APP_VERSION}</span></div>`;
   $('#sDev', body).addEventListener('input', e => { S.device = e.target.value.trim() || guessDevice(); $('#sDevFile', body).textContent = fileName(); save(); });
   $('#sTheme', body).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.ui.theme = b.dataset.t; applyTheme(); save(); $$('#sTheme button', body).forEach(x => x.setAttribute('aria-selected', x === b)); });
+  bindLockSettings(body);
   const inst = $('#sInstall', body); if (inst) inst.onclick = async () => { installEvt.prompt(); installEvt = null; inst.remove(); };
   $('#sExport', body).addEventListener('click', () => { const d = new Date(); download(new File([JSON.stringify(exportData(), null, 1)], `${APP.prefix}-backup-${slug(S.device)}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`, {type: 'application/json'})); });
   $('#sImport', body).addEventListener('click', () => { pullTarget = $('#sRes', body); $('#fileIn').click(); });
@@ -1104,7 +1124,7 @@ function applyTheme() {
 }
 // A coloured note also tints the status bar; without one the theme's colours come back.
 function tintBar() {
-  if (!document.documentElement.dataset.note) { applyTheme(); return; }
+  if (!document.documentElement.dataset.note || locked) { applyTheme(); return; }
   const c = document.createElement('canvas').getContext('2d'); c.fillStyle = getComputedStyle(document.body).backgroundColor;
   c.fillRect(0, 0, 1, 1); const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
   THEME_METAS.forEach(([m]) => m.setAttribute('content', `rgb(${r}, ${g}, ${b})`));
@@ -1112,6 +1132,133 @@ function tintBar() {
 let persistAsked = false;
 function askPersist() { if (persistAsked || !navigator.storage || !navigator.storage.persist) return; persistAsked = true; navigator.storage.persist().catch(() => {}); }
 addEventListener('pointerdown', askPersist, {once: true});
+
+/* ===== [app] lock ===== */
+// The phone's fingerprint or screen lock, through WebAuthn with the platform authenticator. A gate, not
+// encryption: the notes stay readable in IndexedDB, and Android's own encryption covers a lost phone.
+// S.ui.lock = {id, after}: local to this device, never exported.
+const LOCK_AFTER = [[0, 'Immediately'], [60000, '1 min'], [300000, '5 min']];   // [ms in the background, label]
+const LOCK_DEFAULT = 60000, PROMPT_MS = 60000;
+const lockDlg = $('#lockDlg');
+// veiled: covered on the way to the background, may open without a prompt; away: a real trip to the background.
+let locked = false, lockBusy = false, veiled = false, away = false, hiddenAt = 0;
+const lockOn = () => !!(S.ui.lock && S.ui.lock.id);
+const lockAfter = () => { const a = S.ui.lock && S.ui.lock.after; return LOCK_AFTER.some(([ms]) => ms === a) ? a : LOCK_DEFAULT; };
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+// Byte 32 of the authenticator data holds the flags; 0x04: the phone verified the user (fingerprint or PIN).
+const verified = data => !!data && data.byteLength > 32 && (new Uint8Array(data)[32] & 4) === 4;
+async function lockAvail() {
+  try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (e) { return false; }
+}
+// A new credential on this device, made with the phone's screen lock; resolves to its id.
+async function lockCreate() {
+  const c = await navigator.credentials.create({publicKey: {
+    challenge: rnd(32), rp: {name: APP.name},
+    user: {id: rnd(16), name: `${APP.name} lock`, displayName: `${APP.name} lock`},
+    pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}],
+    authenticatorSelection: {authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged'},   // the id is stored, so no passkey
+    attestation: 'none', timeout: PROMPT_MS}});
+  if (!c || !c.response.getAuthenticatorData || !verified(c.response.getAuthenticatorData())) throw new Error('Not verified');
+  return b64u(c.rawId);
+}
+// True when the phone confirmed the user with the stored credential.
+async function lockCheck() {
+  const a = await navigator.credentials.get({publicKey: {
+    challenge: rnd(32), allowCredentials: [{type: 'public-key', id: unb64u(S.ui.lock.id), transports: ['internal']}],
+    userVerification: 'required', timeout: PROMPT_MS}});
+  return !!a && b64u(a.rawId) === S.ui.lock.id && verified(a.response.authenticatorData);
+}
+function lock() {
+  if (locked) return;
+  locked = true; $('#lockErr').textContent = ''; $('#lockReset').hidden = true;
+  lockDlg.showModal(); applyTheme();
+}
+function unlock() { locked = veiled = false; lockDlg.close(); tintBar(); }
+// `asked`: the user tapped Unlock, so a failure is reported and offers a new setup.
+async function tryUnlock(asked) {
+  if (lockBusy || !locked) return;
+  lockBusy = true; $('#lockErr').textContent = '';
+  try {
+    if (await lockCheck()) unlock();
+    else throw new Error('Not verified');
+  } catch (e) {
+    if (asked) { $('#lockErr').textContent = 'Not unlocked. Try again.'; $('#lockReset').hidden = false; }
+  } finally { lockBusy = false; }
+}
+// After the credential is gone (deleted from the password manager): a new one, again with the screen lock.
+async function lockReset() {
+  if (lockBusy || !locked) return;
+  lockBusy = true; $('#lockErr').textContent = '';
+  try { S.ui.lock = {...S.ui.lock, id: await lockCreate()}; save(); unlock(); toast('Lock set up again.'); }
+  catch (e) { $('#lockErr').textContent = 'Not set up. Try again.'; }
+  finally { lockBusy = false; }
+}
+// At boot, before the first render: the notes never show unlocked. A phone without a screen lock has no
+// authenticator any more, so the app opens; removing the screen lock needs the screen lock itself.
+async function lockBoot() {
+  if (!lockOn()) return;
+  lock();
+  if (!(await lockAvail())) { unlock(); toast('The phone has no screen lock, so the app lock is off.'); return; }
+  if (document.visibilityState === 'visible') tryUnlock(false); else away = true;   // started in the background: ask on return
+}
+$('#lockBtn').addEventListener('click', () => tryUnlock(true));
+$('#lockReset').addEventListener('click', lockReset);
+lockDlg.addEventListener('cancel', e => e.preventDefault());                    // Escape and Back
+lockDlg.addEventListener('close', () => { if (locked) lockDlg.showModal(); });  // a close the page could not prevent
+// Hidden: the lock screen covers the app at once, so the recent-apps preview shows no notes. Visible again
+// within the delay: it opens without asking; later it asks. Only a trip to the background that started
+// with no prompt open counts (`away`): the system prompt may hide the page itself, and its return must
+// not start the next prompt.
+document.addEventListener('visibilitychange', () => {
+  if (!lockOn()) return;
+  if (document.visibilityState === 'hidden') {
+    if (lockBusy) return;
+    away = true; hiddenAt = Date.now();
+    if (!locked) { lock(); veiled = true; }
+    return;
+  }
+  if (!away) return;
+  away = false;
+  if (!locked) return;
+  if (veiled && Date.now() - hiddenAt < lockAfter()) { unlock(); return; }
+  veiled = false; tryUnlock(false);
+});
+function lockSettings() {
+  const on = lockOn(), after = lockAfter();
+  return `<div class="field"><span class="flabel">App lock</span><div class="seg" id="sLock" role="tablist">${[['off', 'Off'], ['on', 'On']].map(([k, t]) => `<button role="tab" data-lock="${k}" aria-selected="${(k === 'on') === on}">${t}</button>`).join('')}</div>
+      <div class="hint">Asks for your fingerprint or phone screen lock when the app opens.</div><div class="err" id="sLockErr" role="alert"></div></div>
+    <div class="field" id="sAfterF"${on ? '' : ' hidden'}><span class="flabel">Lock after</span><div class="seg" id="sAfter" role="tablist">${LOCK_AFTER.map(([ms, t]) => `<button role="tab" data-after="${ms}" aria-selected="${ms === after}">${t}</button>`).join('')}</div>
+      <div class="hint">Time in the background before it asks again.</div></div>`;
+}
+function bindLockSettings(body) {
+  const seg = $('#sLock', body); if (!seg) return;
+  const show = () => {
+    $$('#sLock button', body).forEach(x => x.setAttribute('aria-selected', String((x.dataset.lock === 'on') === lockOn())));
+    $$('#sAfter button', body).forEach(x => x.setAttribute('aria-selected', String(+x.dataset.after === lockAfter())));
+    $('#sAfterF', body).hidden = !lockOn();
+  };
+  seg.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b || lockBusy) return;
+    const want = b.dataset.lock === 'on'; if (want === lockOn()) return;
+    const err = $('#sLockErr', body); err.textContent = ''; lockBusy = true;
+    try {
+      if (want) { S.ui.lock = {id: await lockCreate(), after: lockAfter()}; toast('App lock is on.'); }
+      else if (await lockCheck()) { delete S.ui.lock; toast('App lock is off.'); }
+      else throw new Error('Not verified');
+      save();
+    } catch (e) { err.textContent = want ? 'The lock is not on: not confirmed.' : 'The lock stays on: not confirmed.'; }
+    finally {
+      lockBusy = false; show();
+      if (lockOn() && document.visibilityState === 'hidden') lock();   // left during the prompt: Unlock on return
+    }
+  });
+  $('#sAfter', body).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || !lockOn()) return;
+    S.ui.lock = {...S.ui.lock, after: +b.dataset.after}; save(); show();
+  });
+}
 
 /* ===== [app] navigation ===== */
 // Home and the note screen live in history: {scr: noteId}. A sheet pushes {scr, dlg} on top, so Back closes
@@ -1384,6 +1531,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--hdrh', $(
     } else if (saved) lockedSchema = saved.schema ?? '?';
   } catch (e) { console.error(e); }
   applyTheme();
+  lockBoot();
   purgeTrash();
   render();
   initFolder().catch(e => console.warn('Folder', e));
