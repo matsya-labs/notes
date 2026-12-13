@@ -47,6 +47,8 @@ button{cursor:pointer}
 header.top{position:sticky;top:0;z-index:5;background:var(--page);padding:calc(8px + env(safe-area-inset-top)) 16px 8px;border-bottom:1px solid var(--line)}
 .top-inner{max-width:calc(var(--maxw) - 32px);margin:0 auto}
 .titlebar{display:flex;align-items:center;gap:8px;min-height:44px}
+.vicon{flex:none;display:grid;color:var(--accent);margin-left:2px}
+.vicon svg{width:24px;height:24px}
 .titlebar h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .iconbtn{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--ink)}
 .iconbtn:hover{background:var(--wash)}
@@ -189,6 +191,15 @@ html:has(body.editing){scroll-padding-bottom:calc(var(--barh) + 10px)}
 :root[data-note],:root[data-note] body,:root[data-note] header.top,:root[data-note] .fmtbar{background:var(--tint)}
 .rows>li[data-color]{background:var(--tint)}
 .when{flex:none;color:var(--ink2);font-size:12px;white-space:nowrap}
+/* row icons: the note icon on the left in the accent colour, the date and a pin on the right */
+.ricon{flex:none;display:grid;color:var(--accent)}
+.ricon svg{width:22px;height:22px}
+.rtext b .ricon{display:inline-grid;vertical-align:-3px;margin-right:6px}
+.rtext b .ricon svg{width:18px;height:18px}
+.rside{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.rside .pin{display:grid;color:var(--accent)}
+.rside .pin svg{width:16px;height:16px}
+.rows.grid .rside{flex-direction:row;justify-content:space-between;align-items:center}
 /* Grid: equal cards in reading order, two columns on the phone. */
 .rows.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;background:none;border:0;border-radius:0}
 .rows.grid>li{height:172px;min-height:0;border:1px solid var(--ring);border-radius:14px;overflow:hidden}
@@ -216,6 +227,13 @@ html:has(body.editing){scroll-padding-bottom:calc(var(--barh) + 10px)}
 .sugg .mini{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* note menu and trash */
 .stack{display:flex;flex-direction:column;gap:8px;margin:6px 0 8px}
+/* note menu: grouped cards, an icon on every row (from Standard Notes' note options) */
+.mgroup{background:var(--page);border:1px solid var(--ring);border-radius:14px;overflow:hidden;margin:0 0 12px}
+.mitem{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;border:0;background:transparent;padding:0 16px;text-align:left;color:inherit;font-size:16px}
+.mitem+.mitem{border-top:1px solid var(--line)}
+.mitem svg{width:22px;height:22px;flex:none;color:var(--ink2)}
+.mitem.warnc,.mitem.warnc svg{color:var(--warnink)}
+.mitem.danger,.mitem.danger svg{color:var(--danger)}
 .trashbar{display:flex;align-items:center;gap:8px;margin:10px 0;color:var(--ink2);font-size:13px}
 .trashbar span{flex:1}
 /* drawer: views, tag tree and sort, from the left */
@@ -245,6 +263,7 @@ dialog.drawer[open]::backdrop{opacity:1}
 .drawer .seg{display:flex;margin:0 4px}
 .drawer .seg button{flex:1}
 .drawer .hint{padding:4px 12px}
+.ditem .fav{color:var(--accent)}
 /* [app] lock screen: covers everything, also an open sheet (top layer, opened last) */
 dialog.lock{margin:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;background:var(--page);box-shadow:none}
 dialog.lock::backdrop{background:var(--page)}
@@ -272,11 +291,15 @@ dialog.lock::backdrop{background:var(--page)}
       <button class="iconbtn" id="drawerBtn" aria-label="Menu" aria-haspopup="dialog" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
+      <span class="vicon" id="viewIcon" aria-hidden="true" hidden></span>
       <h1 id="appTitle">Notes</h1>
       <!-- [app] header actions -->
       <button class="iconbtn" id="editBtn" aria-label="Edit note" aria-pressed="false" hidden></button>
       <button class="iconbtn" id="moreBtn" aria-label="More" aria-haspopup="dialog" hidden>
         <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+      </button>
+      <button class="iconbtn" id="sortBtn" aria-label="Sort and view" aria-haspopup="dialog" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11M3 12h8M3 18h5M18 5v14M15 16l3 3 3-3"/></svg>
       </button>
       <!-- [template] header buttons -->
       <button class="iconbtn" id="syncBtn" aria-label="Sync">
@@ -326,10 +349,22 @@ dialog.lock::backdrop{background:var(--page)}
 <dialog id="noteMenuDlg" class="sheet" aria-labelledby="noteMenuTitle">
   <div class="dlg">
     <div class="dlghead"><h2 id="noteMenuTitle"></h2><button type="button" class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="dlgbody"><div class="stack" id="noteMenuBody"></div></div>
+    <div class="dlgbody"><div id="noteMenuBody"></div></div>
   </div>
 </dialog>
 
+<dialog id="sortDlg" class="sheet" aria-labelledby="sortTitle">
+  <div class="dlg">
+    <div class="dlghead"><h2 id="sortTitle">Sort and view</h2><button type="button" class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlgbody" id="sortBody"></div>
+  </div>
+</dialog>
+<dialog id="tagMenuDlg" class="sheet" aria-labelledby="tagMenuTitle">
+  <div class="dlg">
+    <div class="dlghead"><h2 id="tagMenuTitle"></h2><button type="button" class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlgbody"><div class="stack" id="tagMenuBody"></div></div>
+  </div>
+</dialog>
 <dialog id="colorDlg" class="sheet" aria-labelledby="colorTitle">
   <div class="dlg">
     <div class="dlghead"><h2 id="colorTitle">Colour</h2><button type="button" class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -412,7 +447,7 @@ dialog.lock::backdrop{background:var(--page)}
 <script>
 'use strict';
 /* ===== [app] config ===== */
-const APP_VERSION = '0.7.2';
+const APP_VERSION = '0.8.0';
 const APP = {
   id: 'notes', name: 'Notes',            // file app tag, picker id, localStorage prefix
   db: 'notes',                           // IndexedDB name; never change after the first publish
@@ -521,10 +556,10 @@ function matches(n, query) {
   return query.toLowerCase().split(/\s+/).filter(Boolean).every(w => text.includes(w));
 }
 
-// Views: All, Pinned, Archive, Trash or a tag (`tag:<path>`). Only Archive shows archived notes, only Trash trashed ones.
+// Views: All, Pinned, Untagged, Archive, Trash or a tag (`tag:<path>`). Only Archive shows archived notes, only Trash trashed ones.
 const DAY = 864e5, PURGE_DAYS = 30;
 const SORTS = ['edited', 'created', 'title'];
-const SHELVES = {all: APP.name, pinned: 'Pinned', archive: 'Archive', trash: 'Trash'};
+const SHELVES = {all: APP.name, pinned: 'Pinned', untagged: 'Untagged', archive: 'Archive', trash: 'Trash'};
 const TAG = 'tag:';
 const LAYOUTS = ['list', 'grid'];
 // Note colours by name; the CSS maps each to a theme category colour. An unknown name reads as none.
@@ -563,6 +598,7 @@ function inView(n, f) {
   if (f === 'archive') return isArchived(n);
   if (isArchived(n)) return false;
   if (f === 'pinned') return isPinned(n);
+  if (f === 'untagged') return !tagsOf(n).length;
   if (f.startsWith(TAG)) return hasTag(n, f.slice(TAG.length));
   return true;
 }
@@ -580,7 +616,7 @@ function notesIn(f, by) {
   const list = live('notes').filter(n => inView(n, f));
   if (f === 'trash') return {pinned: [], rest: list.sort((a, b) => (b.trashed - a.trashed) || byId(a, b))};
   sortNotes(list, by);
-  if (f !== 'all' && !f.startsWith(TAG)) return {pinned: [], rest: list};
+  if (f !== 'all' && f !== 'untagged' && !f.startsWith(TAG)) return {pinned: [], rest: list};
   return {pinned: list.filter(isPinned), rest: list.filter(n => !isPinned(n))};
 }
 // Every tag path of the notes in All with its implicit parents, in tree order, children A–Z; a note counts once per path.
@@ -832,11 +868,13 @@ const ICON = {
   archive: svg('<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/>'),
   trash: svg('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>'),
   search: svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
+  untagged: svg('<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><path d="M2 2l20 20"/>'),
   tag: svg('<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
 };
 const EMPTY_VIEW = {
   all: ['No notes yet', 'Tap + to write one.'],
   pinned: ['No pinned notes', 'Pin a note from its ⋮ menu.'],
+  untagged: ['No untagged notes', 'Every note in use has a tag.'],
   archive: ['Archive is empty', 'Archived notes stay here, out of the way.'],
   trash: ['Trash is empty', `Notes in the trash are deleted forever after ${PURGE_DAYS} days.`],
 };
@@ -858,9 +896,12 @@ function renderHome() {
   if (cur && S.notes[cur] && isTrashed(S.notes[cur])) editing = false;   // a trashed note only reads, also after a restore
   const n = cur ? S.notes[cur] : null, ed = !!cur && isEditing();
   $('#backBtn').hidden = !cur; $('#drawerBtn').hidden = !!cur; $('#editBtn').hidden = !cur || !!(n && isTrashed(n)); $('#moreBtn').hidden = !cur || !n;
-  $('#settingsBtn').hidden = !!cur; $('#newNoteBtn').hidden = !!cur || shelf === 'archive' || shelf === 'trash';
+  $('#settingsBtn').hidden = !!cur; $('#sortBtn').hidden = !!cur; $('#newNoteBtn').hidden = !!cur || shelf === 'archive' || shelf === 'trash';
   $('#appTitle').textContent = !cur ? shelfName(shelf) : !n ? 'New note' : titleOf(n) || 'Untitled';
+  const vi = $('#viewIcon'), vk = cur ? '' : shelf.startsWith(TAG) ? 'tag' : shelf;   // Home: the view's icon before its name
+  vi.hidden = !vk; if (vk && vi.dataset.k !== vk) { vi.innerHTML = ICON[vk]; vi.dataset.k = vk; }
   if ($('#drawerDlg').open) $('#drawerBody').innerHTML = drawerHtml();   // a merge updates the counts
+  if ($('#sortDlg').open) $('#sortBody').innerHTML = sortHtml();
   document.body.classList.toggle('editing', ed); $('#fmtBar').hidden = !ed;
   const nc = n && colorOf(n), root = document.documentElement;   // the open note tints the page and header
   if ((nc || undefined) !== root.dataset.note) { if (nc) root.dataset.note = nc; else delete root.dataset.note; tintBar(); }
@@ -904,7 +945,10 @@ const GRID_LINES = 8;                                      // more than a card s
 const rowHtml = n => {
   const t = titleOf(n), c = colorOf(n), w = whenText(n.updated);
   const p = shelf === 'trash' ? `Deleted forever ${daysText(daysLeft(n))}` : layout() === 'grid' ? bodyLines(n).slice(0, GRID_LINES).join('\n') : previewOf(n);
-  return `<li class="nrow" data-id="${esc(n.id)}"${c ? ` data-color="${c}"` : ''}><button type="button" class="rmain" data-do="open"><span class="rtext">${t ? `<b>${esc(t)}</b>` : '<b class="untitled">Untitled</b>'}${p ? `<small>${esc(p)}</small>` : ''}</span>${w ? `<time class="when">${w}</time>` : ''}</button></li>`;
+  const ic = `<span class="ricon">${ICON.all}</span>`, grid = layout() === 'grid';   // in the grid the icon leads the title
+  const title = t ? `<b>${grid ? ic : ''}${esc(t)}</b>` : `<b class="untitled">${grid ? ic : ''}Untitled</b>`;
+  const side = (w ? `<time class="when">${w}</time>` : '') + (isPinned(n) ? `<span class="pin" role="img" aria-label="Pinned">${ICON.pinned}</span>` : '');
+  return `<li class="nrow" data-id="${esc(n.id)}"${c ? ` data-color="${c}"` : ''}><button type="button" class="rmain" data-do="open">${grid ? '' : ic}<span class="rtext">${title}${p ? `<small>${esc(p)}</small>` : ''}</span>${side ? `<span class="rside">${side}</span>` : ''}</button></li>`;
 };
 // The note's chips: Pinned and Archived, then its tags. Buttons in edit mode (they open the tag sheet), text otherwise.
 function tagRowHtml(n, ed) {
@@ -938,17 +982,27 @@ function drawerHtml() {
   if (find) {
     const views = Object.keys(SHELVES).filter(f => SHELVES[f].toLowerCase().includes(find));
     const tags = tree.filter(t => t.path.toLowerCase().includes(find));
-    const parent = t => t.path.slice(0, t.path.length - t.name.length - 1);
     return `<button type="button" class="ditem" data-search>${ICON.search}<span class="lbl">${esc(searchLabel())} for “${esc(dq.trim())}”</span></button>`
       + views.map(f => item(f, ICON[f], SHELVES[f], count(f))).join('')
-      + (tags.length ? '<div class="section">Tags</div>' + tags.map(t => item(TAG + t.path, ICON.tag, t.name, t.count, 0, parent(t))).join('') : '')
+      + (tags.length ? '<div class="section">Tags</div>' + tags.map(t => item(TAG + t.path, ICON.tag, t.name, t.count, 0, parentOf(t))).join('') : '')
       + (views.length || tags.length ? '' : '<p class="hint">No view or tag has that name.</p>');
   }
+  const fav = new Set(favs()), favTree = tree.filter(t => fav.has(t.path)).sort((a, b) => cmpText(a.path, b.path));
   return Object.keys(SHELVES).map(f => item(f, ICON[f], SHELVES[f], count(f))).join('')
+    + (favTree.length ? '<div class="section">Favourites</div>' + favTree.map(t => item(TAG + t.path, ICON.tag, t.name, t.count, 0, parentOf(t))).join('') : '')
     + '<div class="section">Tags</div>'
     + (tree.length ? tree.map(t => item(TAG + t.path, ICON.tag, t.name, t.count, t.depth)).join('') : '<p class="hint">Tags you add to notes show here.</p>')
-    + `<div class="section">Sort by</div><div class="seg" role="tablist" aria-label="Sort by">${SORTS.map(k => `<button type="button" role="tab" data-sort="${k}" aria-selected="${k === sortBy()}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`
-    + `<div class="section">Show as</div><div class="seg" role="tablist" aria-label="Show as">${LAYOUTS.map(k => `<button type="button" role="tab" data-layout="${k}" aria-selected="${k === layout()}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`;
+    + (tree.length && !favTree.length ? '<p class="hint">Long-press a tag to add it to Favourites.</p>' : '');
+}
+// Favourite tags: paths in S.ui.favs, local like sort and layout, never exported. A favourite no note uses
+// any more is not shown, and shows again once a note has the tag.
+const favs = () => Array.isArray(S.ui.favs) ? S.ui.favs.filter(x => typeof x === 'string') : [];
+const parentOf = t => t.path.slice(0, t.path.length - t.name.length - 1);
+function setFav(path, on) { S.ui.favs = on ? [...new Set([...favs(), path])] : favs().filter(x => x !== path); save(); render(); }
+// Sort and view sheet (header button on Home): Sort by, except in Trash (it always sorts by when a note goes), and Show as.
+function sortHtml() {
+  const seg = (label, keys, attr, now) => `<div class="section">${label}</div><div class="seg" role="tablist" aria-label="${label}">${keys.map(k => `<button type="button" role="tab" data-${attr}="${k}" aria-selected="${k === now}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>`;
+  return (shelf === 'trash' ? '<p class="hint">Trash lists the note deleted next last.</p>' : seg('Sort by', SORTS, 'sort', sortBy())) + seg('Show as', LAYOUTS, 'layout', layout());
 }
 
 /* ===== [template] render ===== */
@@ -1725,14 +1779,36 @@ function searchFromDrawer() {
   closeThen($('#drawerDlg'), () => { q = t; built = null; render(); scrollTo(0, 0); });
 }
 $('#drawerBody').addEventListener('click', e => {
-  const d = $('#drawerDlg'); if (!d.open) return;
+  const d = $('#drawerDlg'); if (!d.open || dlpGuard) return;   // not the click that ends a long-press
   if (e.target.closest('[data-search]')) { searchFromDrawer(); return; }
   const v = e.target.closest('[data-view]');
-  if (v) { const f = v.dataset.view; closeThen(d, () => goShelf(f)); return; }
-  const k = e.target.closest('[data-sort]');
-  if (k) { S.ui.sort = k.dataset.sort; save(); render(); }
-  const l = e.target.closest('[data-layout]');
-  if (l) { S.ui.layout = l.dataset.layout; save(); render(); }
+  if (v) { const f = v.dataset.view; closeThen(d, () => goShelf(f)); }
+});
+// Long-press on a tag in the drawer (contextmenu, as on the note rows): its menu, over the drawer.
+let dlpGuard = false;
+['pointerdown', 'keydown'].forEach(t => $('#drawerBody').addEventListener(t, () => { dlpGuard = false; }, true));
+$('#drawerBody').addEventListener('contextmenu', e => {
+  const v = e.target.closest('[data-view^="tag:"]'); if (!v) return;
+  e.preventDefault(); dlpGuard = true; openTagMenu(v.dataset.view.slice(TAG.length));
+});
+let tagMenuPath = null;
+function openTagMenu(path) {
+  tagMenuPath = path;
+  $('#tagMenuTitle').textContent = path;
+  $('#tagMenuBody').innerHTML = favs().includes(path)
+    ? '<button type="button" class="btn block" data-fav="off">Remove from Favourites</button>'
+    : '<button type="button" class="btn block" data-fav="on">Add to Favourites</button>';
+  openDlg($('#tagMenuDlg'));
+}
+$('#tagMenuBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-fav]'); if (!b || !$('#tagMenuDlg').open) return;
+  setFav(tagMenuPath, b.dataset.fav === 'on'); closeDlg($('#tagMenuDlg'));
+});
+$('#sortBtn').addEventListener('click', () => { $('#sortBody').innerHTML = sortHtml(); openDlg($('#sortDlg')); });
+$('#sortBody').addEventListener('click', e => {
+  const k = e.target.closest('[data-sort]'), l = e.target.closest('[data-layout]');
+  if (k) S.ui.sort = k.dataset.sort; else if (l) S.ui.layout = l.dataset.layout; else return;
+  save(); render();
 });
 // A new note joins the view it was made in: a tag view gives its tag, Pinned pins it.
 $('#newNoteBtn').addEventListener('click', () => {
@@ -1749,13 +1825,22 @@ $('#editBtn').addEventListener('click', () => {
 $('#moreBtn').addEventListener('click', () => openMenu(cur));
 // Note menu (More, or a long-press on a row). Every action edits only its own field, so Undo keeps a merge made meanwhile.
 let menuId = null;
+const MENU_ICON = {
+  pin: ICON.pinned, unpin: svg('<path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M3 3l18 18"/>'), tags: ICON.tag,
+  color: svg('<path d="M12 3s-6 6.5-6 11a6 6 0 0 0 12 0c0-4.5-6-11-6-11z"/>'),
+  history: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
+  archive: ICON.archive, trash: ICON.trash, restore: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>'),
+};
 function openMenu(id) {
-  const n = S.notes[id], b = (m, label, cls = '') => `<button type="button" class="btn block${cls}" data-m="${m}">${label}</button>`;
+  const n = S.notes[id], b = (m, label, cls = '', ic = m) => `<button type="button" class="mitem${cls}" data-m="${m}">${MENU_ICON[ic]}<span>${label}</span></button>`;
+  const group = (...items) => `<div class="mgroup">${items.join('')}</div>`;
   menuId = id;
   $('#noteMenuTitle').textContent = titleOf(n) || 'Untitled';
   $('#noteMenuBody').innerHTML = isTrashed(n)
-    ? b('restore', 'Restore') + b('forever', 'Delete forever', ' danger')
-    : b('pin', isPinned(n) ? 'Unpin' : 'Pin to top') + b('tags', 'Tags') + b('color', 'Colour') + b('history', 'History') + b('archive', isArchived(n) ? 'Unarchive' : 'Archive') + b('trash', 'Move to Trash', ' danger');
+    ? group(b('restore', 'Restore')) + group(b('forever', 'Delete forever', ' danger', 'trash'))
+    : group(b('pin', isPinned(n) ? 'Unpin' : 'Pin to top', '', isPinned(n) ? 'unpin' : 'pin'), b('tags', 'Tags'), b('color', 'Colour'))
+      + group(b('history', 'History'))
+      + group(b('archive', isArchived(n) ? 'Unarchive' : 'Archive', ' warnc'), b('trash', 'Move to Trash', ' danger'));
   openDlg($('#noteMenuDlg'));
 }
 $('#noteMenuBody').addEventListener('click', e => {
