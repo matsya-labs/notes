@@ -69,6 +69,8 @@ header.top{position:sticky;top:0;z-index:5;background:var(--page);padding:calc(8
 .btn.block{width:100%}
 .btn:disabled{opacity:.5;cursor:default}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.tools .spacer{flex:1}
+.btn.danger.strong{border-color:var(--danger)}
 .fab{position:fixed;right:max(18px,calc(50vw - var(--maxw) / 2 - 80px));bottom:calc(18px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-ink);box-shadow:0 6px 20px var(--ml-shadow);display:grid;place-items:center;z-index:6}
 .fab svg{width:28px;height:28px}
 /* dialogs */
@@ -392,7 +394,7 @@ dialog.lock::backdrop{background:var(--page)}
 <script>
 'use strict';
 /* ===== [app] config ===== */
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.7.1';
 const APP = {
   id: 'notes', name: 'Notes',            // file app tag, picker id, localStorage prefix
   db: 'notes',                           // IndexedDB name; never change after the first publish
@@ -1309,7 +1311,9 @@ async function openSettings() {
     <div class="result" id="sRes" hidden></div>
     ${MAPS.map(m => `<div class="kv"><span>${esc(APP.maps[m])} on this device</span><span>${live(m).length}</span></div>`).join('')}
     <div class="kv"><span>Protected storage</span><span>${persisted ? 'yes' : APP.sync ? 'not granted (sync regularly)' : 'not granted (download a backup regularly)'}</span></div>
-    <div class="kv"><span>Version</span><span>${APP_VERSION}</span></div>`;
+    <div class="kv"><span>Version</span><span>${APP_VERSION}</span></div>
+    <div class="section">Start fresh</div>
+    <div id="sWipe"></div>`;
   $('#sDev', body).addEventListener('input', e => { S.device = e.target.value.trim() || guessDevice(); $('#sDevFile', body).textContent = fileName(); save(); });
   $('#sTheme', body).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.ui.theme = b.dataset.t; applyTheme(); save(); $$('#sTheme button', body).forEach(x => x.setAttribute('aria-selected', x === b)); });
   bindLockSettings(body);
@@ -1334,7 +1338,52 @@ async function openSettings() {
     if (folderOK && dirHandle) { try { await readFolder(dirHandle); } catch (e) { console.warn('Read', e); } }   // finds the file to join for the banner
     render(); openSettings();
   });
+  wipeIdle(body);
   openDlg($('#settingsDlg'));
+}
+// Delete all data asks first, in place of its button; Cancel puts the button back (from Lists 2.0.2).
+function wipeIdle(body) {
+  const box = $('#sWipe', body);
+  box.innerHTML = '<button type="button" class="btn block danger" id="sWipeBtn">Delete all data</button>';
+  $('#sWipeBtn', box).onclick = () => askWipe(body);
+}
+async function askWipe(body) {
+  const box = $('#sWipe', body), h = APP.sync && canFolder ? (dirHandle || await store.get('dir')) : null;
+  box.innerHTML = `<p>Delete every note and its history on this device${h ? ` and every ${esc(APP.prefix)}-*.json file in “${esc(h.name)}”` : ''}? This can't be undone. Download a backup first if you might want them.</p>
+    <div class="tools"><span class="spacer"></span><button type="button" class="btn" id="sWipeNo">Cancel</button><button type="button" class="btn danger strong" id="sWipeYes">Delete everything</button></div>`;
+  $('#sWipeNo', box).onclick = () => wipeIdle(body);
+  $('#sWipeYes', box).onclick = async () => {
+    try { const n = await wipeAll(); closeDlg($('#settingsDlg')); toast(`Deleted all data${n ? `, and ${n} sync file${n > 1 ? 's' : ''}` : ''}`); }
+    catch (e) { const r = $('#sRes', body); r.textContent = '⚠️ ' + (e.message || e); r.hidden = false; }
+  };
+}
+// Start fresh: deletes this app's sync files in the connected folder (this device's and any other's, so
+// none brings the old notes back), then empties the notes in IndexedDB and every note's history. The
+// folder goes first: when it can't be opened, nothing is deleted. Device name, theme, sync folder, sync
+// passphrase and app lock stay, so the next change writes a fresh file other devices can read. Returns
+// the number of files deleted. Another device that still has the notes writes them again on its next change.
+async function wipeAll() {
+  if (lockedSchema !== null) throw new Error('Saving is off until the app is updated.');
+  clearTimeout(autoT); clearTimeout(saveTimer); clearTimeout(histT); histTyping = null;
+  const h = APP.sync && canFolder ? (dirHandle || await store.get('dir')) : null;
+  let files = 0;
+  if (h) {
+    if ((await h.queryPermission({mode: 'readwrite'})) !== 'granted' && (await h.requestPermission({mode: 'readwrite'})) !== 'granted') throw new Error('Folder access was not allowed. Nothing was deleted.');
+    const names = [];
+    for await (const [name, fh] of h.entries()) if (fh.kind === 'file' && FILE_RE.test(name)) names.push(name);
+    for (const name of names) { await h.removeEntry(name); files++; }
+    dirHandle = h; folderOK = true; needReconnect = false;
+    writeErr = ''; folderInfo = {locked: [], joinFrom: null, adopt: null};
+  }
+  for (const m of MAPS) S[m] = {};
+  S.dirty = {};
+  await store.set('state', S);
+  histQ = histQ.then(async () => {
+    for (const k of await store.keys()) if (typeof k === 'string' && k.startsWith('history:')) await store.del(k);
+  }).catch(e => console.warn('History', e));
+  await histQ;
+  render();
+  return files;
 }
 $('#settingsBtn').addEventListener('click', openSettings);
 $('#settingsDlg').addEventListener('close', () => { pullTarget = null; render(); });
