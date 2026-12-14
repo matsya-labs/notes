@@ -457,7 +457,7 @@ dialog.lock::backdrop{background:var(--page)}
 <script>
 'use strict';
 /* ===== [app] config ===== */
-const APP_VERSION = '0.8.3';
+const APP_VERSION = '0.8.4';
 const APP = {
   id: 'notes', name: 'Notes',            // file app tag, picker id, localStorage prefix
   db: 'notes',                           // IndexedDB name; never change after the first publish
@@ -949,7 +949,7 @@ function renderHome() {
     $('#noteIn').value = n ? n.body : ''; built = cur; mdFor = null;
   }
   $('#noteWarn').innerHTML = syncWarning() + (n && isTrashed(n) ? `<div class="warn" role="note"><span>In Trash: deleted forever ${daysText(daysLeft(n))}.</span><button type="button" data-do="restore">Restore</button></div>` : '');
-  const tr = tagRowHtml(n, ed); if ($('#noteTags').innerHTML !== tr) $('#noteTags').innerHTML = tr;
+  const tr = tagRowHtml(n); if ($('#noteTags').innerHTML !== tr) $('#noteTags').innerHTML = tr;
   const mt = n ? metaText(n) : ''; if ($('#noteMeta').textContent !== mt) $('#noteMeta').textContent = mt;
   $('#noteView').classList.toggle('editing', ed);
   $('#noteIn').hidden = !ed;
@@ -972,13 +972,14 @@ const rowHtml = n => {
   return `<li class="nrow" data-id="${esc(n.id)}"${c ? ` data-color="${c}"` : ''}><button type="button" class="rmain" data-do="open">${grid ? '' : ic}<span class="rtext">${title}${p ? `<small>${esc(p)}</small>` : ''}${tags}</span>${side ? `<span class="rside">${side}</span>` : ''}</button></li>`;
 };
 // The note's chips: Pinned and Archived, then its tags. Buttons in edit mode (they open the tag sheet), text otherwise.
-function tagRowHtml(n, ed) {
-  const vf = n ? null : viewFields(), tags = n ? tagsOf(n) : (vf && vf.tags) || [], chips = [];
-  const chip = (html, cls = '') => ed && n ? `<button type="button" class="mini${cls}" data-do="tags">${html}</button>` : `<span class="mini${cls}">${html}</span>`;
+// Tags change in reading mode too (0.8.4): every note with a record shows its chips as buttons plus + Tag, except in Trash.
+function tagRowHtml(n) {
+  const vf = n ? null : viewFields(), tags = n ? tagsOf(n) : (vf && vf.tags) || [], chips = [], can = !!n && !isTrashed(n);
+  const chip = (html, cls = '') => can ? `<button type="button" class="mini${cls}" data-do="tags">${html}</button>` : `<span class="mini${cls}">${html}</span>`;
   if (n ? isPinned(n) : vf && vf.pinned) chips.push(chip(`${ICON.pinned}Pinned`, ' state'));
   if (n && isArchived(n)) chips.push(chip(`${ICON.archive}Archived`, ' state'));
   tags.forEach(t => chips.push(chip(`<span class="htag">${esc(t)}</span>`)));
-  if (ed && n) chips.push(`<button type="button" class="mini add" data-do="tags" aria-label="Add tag">+ Tag</button>`);
+  if (can) chips.push(`<button type="button" class="mini add" data-do="tags" aria-label="Add tag">+ Tag</button>`);
   return chips.join('');
 }
 const daysText = d => d === 0 ? 'today' : `in ${d} day${d === 1 ? '' : 's'}`;
